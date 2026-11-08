@@ -164,12 +164,12 @@ Progress shows completed/discovered mutants and caught/missed/unviable/timeout
 counts from native reports, excluding the baseline. Failures link directly to
 the survivor list and native outcomes. Before reports are available, it shows elapsed time; the final evidence
 validation, not the counter, determines whether the campaign passes.
-This increases memory and disk usage. On systems with a small RAM-backed `/tmp`,
-use disk-backed temporary storage:
+Mutation workers use `mutation-tmp` beneath Cargo's target directory by default.
+An explicit `TMPDIR` overrides that location. Both full and development campaigns
+use this default to avoid exhausting a small RAM-backed `/tmp`.
 
 ```sh
-mkdir -p target/mutation-tmp
-TMPDIR="$PWD/target/mutation-tmp" cargo xtask mutate --full
+cargo xtask mutate --full
 ```
 
 For an optional broader investigation, use the native tool (not a substitute for
@@ -230,3 +230,18 @@ the workflow installs their tools first. It does not transfer private workstatio
 reports or treat an approval summary as measured proof.
 Advisory scans expire according to `config/automation.toml` and are rerun during
 release qualification. No additional handwritten per-command evidence is needed.
+
+```sh
+bash -e -c '
+cargo fmt --all -- --check
+cargo xtask test all
+cargo xtask ci pr
+
+RUSTUP_TOOLCHAIN=nightly cargo xtask coverage
+cargo xtask mutate --full
+RUSTUP_TOOLCHAIN=nightly cargo xtask fuzz campaign
+
+cargo xtask test performance --profile release
+cargo xtask test performance --profile soak
+'
+```

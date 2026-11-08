@@ -17,6 +17,10 @@ impl Fixture {
     fn new() -> Self {
         Self::with_cargo(
             r#"#!/bin/sh
+if [ "$1" = "metadata" ]; then
+    printf '{"packages":[],"workspace_members":[],"workspace_default_members":[],"resolve":null,"target_directory":"%s/target","workspace_root":"%s","version":1,"metadata":null}\n' "$PWD" "$PWD"
+    exit 0
+fi
 if [ "$2" = "--version" ] || [ "$1" = "--version" ]; then
     printf 'fixture tool 1\n'
     exit 0
@@ -27,6 +31,8 @@ if [ "$1" = "nextest" ] || [ "$1" = "test" ]; then
     exit $?
 fi
 printf '%s\n' "$*" >> control/invocations
+test "$TMPDIR" = "$PWD/target/mutation-tmp" || exit 91
+test -d "$TMPDIR" || exit 92
 output=
 iterate=false
 while [ "$#" -gt 0 ]; do
@@ -60,6 +66,7 @@ printf '{"caught":1,"missed":0,"timeout":0,"success":0}\n' > "$output/mutants.ou
     /// Keeps execution environment stable across repeated command invocations.
     fn command(&self, full: bool) -> Command {
         let mut command = self.xtask("mutate");
+        command.env_remove("TMPDIR");
         if full {
             command.arg("--full");
         }

@@ -4,6 +4,144 @@
 
 use super::*;
 
+/// Consumer controls also bound the explicit evaluator's independent registry and demand lists.
+#[test]
+fn consumer_candidate_and_dependency_controls_reach_the_evaluator() {
+    let mut ir = guarded_fixture(BinaryOperator::Equal);
+    let mut definition = default_fixture(loc("m", 20, 21));
+    ir.declarations.push(definition.declarations.remove(0));
+    ir.source_maps.push(definition.source_maps.remove(0));
+    let project = authority(ir);
+    let contract = T::Nominal(symbol("m", "Record"));
+    let entry = symbol("m", "result");
+    let cancel = CancellationToken::new();
+    for controls in [
+        ConsumerLimits {
+            candidates: 1,
+            ..Default::default()
+        },
+        ConsumerLimits {
+            closure_edges: 1,
+            ..Default::default()
+        },
+    ] {
+        let boundary =
+            ExpressionConsumerBoundary::new(&project, policy(&contract), controls, &cancel)
+                .unwrap();
+        assert_eq!(
+            boundary
+                .evaluate(&request(&project, &entry, &[]), context(), &cancel)
+                .map(|_| ())
+                .unwrap_err(),
+            CE::Evaluation(EvaluationError::Limit)
+        );
+    }
+    let boundary = ExpressionConsumerBoundary::new(
+        &project,
+        policy(&contract),
+        ConsumerLimits::default(),
+        &cancel,
+    )
+    .unwrap();
+    let report = boundary
+        .evaluate(&request(&project, &entry, &[]), context(), &cancel)
+        .unwrap();
+    assert_eq!(
+        report.outcome,
+        EvaluationResult::RequiredBindings(vec![
+            BindingKey::Input(&symbol("m", "enabled")),
+            BindingKey::Input(&symbol("m", "other")),
+        ])
+    );
+}
+
+/// An association count at the cap reaches semantic validation; excess is rejected first.
+#[test]
+fn consumer_request_association_cap_is_checked_before_duplicate_detection() {
+    let project = authority(default_fixture(loc("m", 20, 21)));
+    let contract = T::Nominal(symbol("m", "Record"));
+    let entry = symbol("m", "a");
+    let registered = [OutputAssociation {
+        target: &entry,
+        result_type: &contract,
+    }];
+    let boundary = ExpressionConsumerBoundary::new(
+        &project,
+        ExpressionConsumerPolicy {
+            associations: &registered,
+            ..policy(&contract)
+        },
+        ConsumerLimits {
+            closure_edges: 1,
+            ..Default::default()
+        },
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    for count in [1, 2, 3] {
+        let supplied = vec![registered[0]; count];
+        let request = EvaluationRequest {
+            associations: &supplied,
+            ..request(&project, &entry, &[])
+        };
+        let expected = if count == 1 {
+            CE::Evaluation(EvaluationError::InvalidBinding)
+        } else {
+            CE::Consumer(ConsumerError::Limit)
+        };
+        assert_eq!(
+            boundary.validate_bindings(&request, &CancellationToken::new()),
+            Err(expected)
+        );
+    }
+}
+
+/// Successful reports must respect the consumer's output ceiling even with a permissive caller.
+#[test]
+fn consumer_output_control_reaches_materialized_result_validation() {
+    let mut ir = default_fixture(loc("m", 20, 21));
+    let value = ExactNumber::from_unsigned_integer("12").unwrap();
+    let S::Definition(CompositionBody::Record(fields)) = &mut ir.declarations[0].signature else {
+        panic!("record contract")
+    };
+    fields[0].default = Some(neutral_ir::composition::ClosedValue::Number(value.clone()));
+    ir.declarations[1].body = Some(ExpressionBody::Value(V::Record(vec![(
+        "x".into(),
+        Some(V::Number(value)),
+    )])));
+    let project = authority(ir);
+    let contract = T::Nominal(symbol("m", "Record"));
+    let entry = symbol("m", "a");
+    for output_bytes in [1, 2] {
+        let boundary = ExpressionConsumerBoundary::new(
+            &project,
+            policy(&contract),
+            ConsumerLimits {
+                output_bytes,
+                ..Default::default()
+            },
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        let result = boundary.evaluate(
+            &request(&project, &entry, &[]),
+            context(),
+            &CancellationToken::new(),
+        );
+        if output_bytes == 1 {
+            assert_eq!(
+                result.unwrap().outcome,
+                EvaluationResult::Failure(EvaluationError::Limit)
+            );
+        } else {
+            assert!(matches!(
+                result.unwrap().outcome,
+                EvaluationResult::Value { .. }
+            ));
+        }
+    }
+}
+
 /// Context validation cannot spend almost the whole work budget and then reset it for evaluation.
 #[test]
 fn report_context_and_evaluation_share_the_consumer_work_budget() {

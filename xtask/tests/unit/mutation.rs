@@ -4,6 +4,23 @@
 
 use super::*;
 
+/// Defaults to Cargo's target filesystem while preserving an explicit inherited TMPDIR.
+#[test]
+fn mutation_temporary_workspace_uses_the_target_directory_by_default() {
+    let mut command = Command::new("cargo");
+    configure_temporary_directory(&mut command).unwrap();
+    let configured = command.get_envs().find(|(key, _)| *key == "TMPDIR");
+    if std::env::var_os("TMPDIR").is_some() {
+        assert!(configured.is_none());
+    } else {
+        let expected = crate::cargo_target_directory()
+            .unwrap()
+            .join("mutation-tmp");
+        assert_eq!(configured.unwrap().1, Some(expected.as_os_str()));
+        assert!(expected.is_dir());
+    }
+}
+
 /// Builds a campaign without storing any repository source contents.
 fn campaign() -> Campaign {
     Campaign {

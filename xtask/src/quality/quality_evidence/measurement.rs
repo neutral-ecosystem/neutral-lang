@@ -112,7 +112,11 @@ impl Measurement {
         output::start(&label);
         output::invocation(program, arguments);
         let start = Instant::now();
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        if self.receipt.gate == QualityGate::Mutation {
+            crate::commands::mutation::configure_temporary_directory(&mut command)?;
+        }
+        let mut child = command
             .current_dir(workspace_root()?)
             .args(arguments)
             .env(constants::CARGO_TERM_COLOR_ENV, "never")

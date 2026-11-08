@@ -26,6 +26,17 @@ const STATE_FILE: &str = "state.json";
 /// Directory owned by cargo-mutants beneath the selected campaign.
 const NATIVE_OUTPUT: &str = "mutants.out";
 
+/// Keeps copied workspaces off small system temporary filesystems unless explicitly configured.
+pub(crate) fn configure_temporary_directory(command: &mut Command) -> Result<(), String> {
+    if std::env::var_os("TMPDIR").is_none() {
+        let directory = crate::cargo_target_directory()?.join("mutation-tmp");
+        fs::create_dir_all(&directory)
+            .map_err(|error| format!("could not create mutation temporary directory: {error}"))?;
+        command.env("TMPDIR", directory);
+    }
+    Ok(())
+}
+
 /// Local, ignored execution state, never an accepted quality receipt.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -299,7 +310,9 @@ fn run_development(
         regular_file(&path)?;
         fs::File::create(path).map_err(|error| error.to_string())
     };
-    let mut child = Command::new(cargo)
+    let mut command = Command::new(cargo);
+    configure_temporary_directory(&mut command)?;
+    let mut child = command
         .current_dir(root)
         .args(arguments)
         .env(constants::CARGO_TERM_COLOR_ENV, "never")

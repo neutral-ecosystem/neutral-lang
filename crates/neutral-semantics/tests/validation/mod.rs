@@ -23,6 +23,7 @@ use neutral_semantics::{
 };
 use neutral_vocabulary::{VocabularyLimits, composition::CompositionLimits};
 mod evaluation;
+mod evaluation_mutations;
 mod evaluation_outputs;
 mod evaluation_qualification;
 mod facts;
@@ -30,6 +31,7 @@ mod hardening;
 mod normalization;
 mod nullable_lists;
 mod nullable_nominals;
+mod operator_types;
 mod qualification;
 mod selectors;
 mod template_obligations;

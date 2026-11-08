@@ -35,6 +35,9 @@ use neutral_ir::{
     project_interface::ProjectPublicType as T,
 };
 
+#[path = "expression_identity/mutation_regressions.rs"]
+mod mutation_regressions;
+
 /// Complete residual/template transcript and partition-variation oracles.
 const VECTORS: &str = include_str!("fixtures/expression/complete-identity-vectors.json");
 /// Complete minimal-static transcript oracles.

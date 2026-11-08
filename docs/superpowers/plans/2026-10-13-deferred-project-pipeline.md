@@ -333,8 +333,13 @@ and all seven quality steps. Task 11 campaigns and `/3` activation remain separa
   Historical implementation execution remains excluded by the approved latest-only
   policy; current-profile rejection tests remain active.
 - [ ] Run `cargo fmt --all`, full Clippy, `cargo xtask test all`, `cargo xtask ci pr`, nightly coverage, reviewed mutation, fuzz campaign and release/soak performance profiles. Inspect actual reports and failures; do not reuse evidence from earlier inputs, lower thresholds or remove scopes to pass.
-  Fast formatting/Clippy/test/CI checks pass. Long measurements are deliberately
-  deferred at the user's request; earlier receipts do not cover these changed inputs.
+  Remediation (08-11-2026): formatting, Clippy and full CI pass 981 tests with zero
+  skipped. The submitted full mutation campaign found 126 survivors and stopped
+  with one mutant unfinished after exhausting `/tmp`. Focused package reruns of
+  all 126 survivors now catch 78; 48 remain for additional tests or equivalence
+  review. Added cases cover identity projection/keys/bounds, nested output ports,
+  literal evaluation work budgets and consumer control propagation. Fresh complete
+  campaign evidence remains required on the final inputs.
 - [ ] Update the checklist as each verified requirement is completed. Check this particular gate only when source-to-artifact retention, independent decoding/views, typed obligations, guarded dependencies, explicit prerequisite separation and binding/availability/failure reports all have passing production evidence.
   The durable checklist records completed short qualification. Task 11 remains
   open until fresh final-input campaigns and their actual reports pass review.
