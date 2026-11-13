@@ -33,6 +33,10 @@ use crate::{
 };
 use neutral_core::profile::V1_SOURCE_PROFILE;
 
+#[cfg(test)]
+#[path = "../../../tests/unit/expression_identity_contract.rs"]
+mod tests;
+
 /// Frames logical modules in canonical order.
 pub(super) fn modules(
     w: &mut Writer<'_>,
@@ -328,18 +332,18 @@ fn number(w: &mut Writer<'_>, n: &crate::ExactNumber) -> Result<(), E> {
 
 /// Lets closed values share framing without permitting non-null default references.
 pub(super) trait Reference {
-    /// Frames an identity edge without traversing its target.
-    fn write(&self, w: &mut Writer<'_>) -> Result<(), E>;
+    /// Borrows the stable edge target without coupling reference representation to framing.
+    fn target(&self) -> &ModuleSymbolIdentity;
 }
 impl Reference for crate::ModuleSymbolIdentity {
     /// Uses the unchanged stable symbol tuple.
-    fn write(&self, w: &mut Writer<'_>) -> Result<(), E> {
-        symbol(w, self)
+    fn target(&self) -> &ModuleSymbolIdentity {
+        self
     }
 }
 impl Reference for std::convert::Infallible {
     /// Closed defaults cannot construct this branch.
-    fn write(&self, _: &mut Writer<'_>) -> Result<(), E> {
+    fn target(&self) -> &ModuleSymbolIdentity {
         match *self {}
     }
 }
@@ -356,7 +360,7 @@ pub(super) fn value<R: Reference>(w: &mut Writer<'_>, v: &V<R>, depth: usize) ->
         V::String(s) => w.leaf("string", s.as_bytes()),
         V::Url(s) => w.leaf("url", s.as_bytes()),
         V::Path(s) => w.leaf("path", s.as_bytes()),
-        V::Reference(r) => w.frame("Ref", |w| r.write(w)),
+        V::Reference(r) => w.frame("Ref", |w| symbol(w, r.target())),
         V::List(vs) => w.frame("List", |w| {
             for v in vs {
                 value(w, v, depth + 1)?;

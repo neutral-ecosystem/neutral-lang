@@ -416,4 +416,40 @@ fn association_prefix_comparisons_respect_the_registration_work_budget() {
         boundary.evaluate(&request, context(), &cancel),
         Err(CE::Consumer(ConsumerError::Limit))
     ));
+    assert_eq!(
+        minimum_association_work(&project, registered, &request),
+        2_429_911
+    );
+}
+
+/// Finds the exact inclusive comparison-work boundary using the public validation API.
+fn minimum_association_work(
+    project: &ValidatedExpressionProject,
+    policy: ExpressionConsumerPolicy<'_>,
+    request: &EvaluationRequest<'_>,
+) -> u64 {
+    let cancel = CancellationToken::new();
+    let mut low = 1;
+    let mut high = ConsumerLimits::default().work;
+    while low < high {
+        let work = low + (high - low) / 2;
+        let result = ExpressionConsumerBoundary::new(
+            project,
+            policy,
+            ConsumerLimits {
+                work,
+                ..Default::default()
+            },
+            &cancel,
+        )
+        .and_then(|boundary| boundary.validate_bindings(request, &cancel));
+        match result {
+            Err(CE::Consumer(ConsumerError::Limit) | CE::Evaluation(EvaluationError::Limit)) => {
+                low = work + 1;
+            }
+            Err(CE::Evaluation(EvaluationError::InvalidBinding)) => high = work,
+            other => panic!("unexpected comparison outcome: {other:?}"),
+        }
+    }
+    low
 }

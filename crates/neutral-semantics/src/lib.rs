@@ -26,5 +26,11 @@ pub use validation::{
 #[path = "../tests/unit/decimal.rs"]
 mod decimal_tests;
 #[cfg(test)]
+#[path = "../tests/support/depth_expressions.rs"]
+mod depth_fixtures;
+#[cfg(test)]
+#[path = "../tests/support/model.rs"]
+mod model_fixture;
+#[cfg(test)]
 #[path = "../tests/unit/values.rs"]
 mod value_tests;

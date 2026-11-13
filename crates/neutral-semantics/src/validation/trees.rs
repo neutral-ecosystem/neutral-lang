@@ -14,6 +14,10 @@ use neutral_ir::{
     project_interface::ProjectPublicType as T,
 };
 
+#[cfg(test)]
+#[path = "../../tests/unit/validation_trees.rs"]
+mod tests;
+
 impl<'a> State<'a> {
     /// Visits a canonical child occurrence while sharing work/path retention limits.
     pub(super) fn child(

@@ -514,3 +514,169 @@ fn retained_record_omission_requires_an_optional_field() {
         }
     }
 }
+
+/// Registers crossed producer/result pairs so matching just one component cannot grant a port.
+fn association_model() -> neutral_semantics::ValidatedExpressionModel {
+    let result_body = || {
+        CompositionBody::Record(vec![CompositionField {
+            name: "flag".into(),
+            ty: T::Bool,
+            presence: FieldPresence::Required,
+            restrictions: FieldRestrictions::default(),
+            default: None,
+        }])
+    };
+    let outputs = [
+        ("operation", "ResultA"),
+        ("operation", "ResultB"),
+        ("other", "ResultA"),
+    ]
+    .into_iter()
+    .map(|(target, result)| Expression {
+        ty: T::Bool,
+        node: ExpressionNode::Output {
+            target: symbol(target),
+            result_type: T::Nominal(symbol(result)),
+            selector: vec![SelectorSegment::Field("flag".into())],
+        },
+    })
+    .collect();
+    let ir = project(vec![
+        definition("Operation", CompositionBody::Record(vec![])),
+        definition("ResultA", result_body()),
+        definition("ResultB", result_body()),
+        binding(
+            "operation",
+            T::Nominal(symbol("Operation")),
+            ExpressionBody::Input,
+        ),
+        binding(
+            "other",
+            T::Nominal(symbol("Operation")),
+            ExpressionBody::Input,
+        ),
+        binding(
+            "result",
+            T::List(Box::new(T::Bool)),
+            ExpressionBody::Expression(Expression {
+                ty: T::List(Box::new(T::Bool)),
+                node: ExpressionNode::List(outputs),
+            }),
+        ),
+    ]);
+    validate_expression_model(
+        qualification::ready(ir),
+        controls(),
+        &CancellationToken::new(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn output_associations_require_the_same_target_and_result_pair() {
+    use neutral_semantics::{EvaluationError as F, validate_evaluation_bindings};
+    let model = association_model();
+    let operation = symbol("operation");
+    let other = symbol("other");
+    let a = T::Nominal(symbol("ResultA"));
+    let b = T::Nominal(symbol("ResultB"));
+    let selected = symbol("result");
+    let selector = [SelectorSegment::Field("flag".into())];
+    let associations = [
+        OutputAssociation {
+            target: &operation,
+            result_type: &b,
+        },
+        OutputAssociation {
+            target: &other,
+            result_type: &a,
+        },
+    ];
+    let bindings = [Binding {
+        key: BindingKey::Output {
+            target: &operation,
+            result_type: &a,
+            selector: &selector,
+        },
+        ty: &T::Bool,
+        state: BindingState::Unavailable,
+    }];
+    let request = EvaluationRequest {
+        selected: &selected,
+        profiles: &model.ir().semantic_profiles,
+        associations: &associations,
+        bindings: &bindings,
+        limits: ExpressionLimits::hard(),
+    };
+    assert_eq!(
+        validate_evaluation_bindings(&model, &request, &CancellationToken::new()),
+        Err(F::BindingType)
+    );
+    let request = EvaluationRequest {
+        bindings: &[],
+        ..request
+    };
+    assert_eq!(
+        evaluate(&model, &request, &CancellationToken::new()),
+        R::Failure(F::BindingType)
+    );
+}
+
+#[test]
+fn multi_binding_and_association_comparisons_have_an_exact_work_budget() {
+    use neutral_semantics::{EvaluationError as F, validate_evaluation_bindings};
+    let model = association_model();
+    let operation = symbol("operation");
+    let other = symbol("other");
+    let a = T::Nominal(symbol("ResultA"));
+    let b = T::Nominal(symbol("ResultB"));
+    let selected = symbol("result");
+    let selector = [SelectorSegment::Field("flag".into())];
+    let associations = [
+        OutputAssociation {
+            target: &operation,
+            result_type: &a,
+        },
+        OutputAssociation {
+            target: &operation,
+            result_type: &b,
+        },
+        OutputAssociation {
+            target: &other,
+            result_type: &a,
+        },
+    ];
+    let bindings = associations
+        .iter()
+        .map(|association| Binding {
+            key: BindingKey::Output {
+                target: association.target,
+                result_type: association.result_type,
+                selector: &selector,
+            },
+            ty: &T::Bool,
+            state: BindingState::Unavailable,
+        })
+        .collect::<Vec<_>>();
+    let mut low = 1;
+    let mut high = ExpressionLimits::hard().work;
+    while low < high {
+        let work = low + (high - low) / 2;
+        let request = EvaluationRequest {
+            selected: &selected,
+            profiles: &model.ir().semantic_profiles,
+            associations: &associations,
+            bindings: &bindings,
+            limits: ExpressionLimits {
+                work,
+                ..ExpressionLimits::hard()
+            },
+        };
+        match validate_evaluation_bindings(&model, &request, &CancellationToken::new()) {
+            Err(F::Limit) => low = work + 1,
+            Ok(()) => high = work,
+            other => panic!("unexpected binding budget result: {other:?}"),
+        }
+    }
+    assert_eq!(low, 15_701);
+}

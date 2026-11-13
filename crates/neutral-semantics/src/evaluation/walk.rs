@@ -5,6 +5,10 @@
 use super::{BindingKey, EvaluationError as E, Expression, Flow, State, V};
 use neutral_ir::expression::{BinaryOperator as O, ExpressionNode as N};
 
+#[cfg(test)]
+#[path = "../../tests/unit/evaluation_walk.rs"]
+mod tests;
+
 impl<'m> State<'m, '_> {
     /// Evaluates one typed node or reports demand, never a partial accepted result.
     pub(super) fn walk(

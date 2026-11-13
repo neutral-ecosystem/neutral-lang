@@ -731,10 +731,11 @@ Slice 1 — consumer contract foundation:
   Literal results are checked against separate rational arithmetic; original
   reviewed bytes remain unchanged. Every source case is an executable test or an
   explicit historical exclusion; nine authoring vectors have named blockers.
-  All 981 tests, doctests, formatting and warning-free Clippy pass (08-11-2026).
-  Focused mutation remediation retested all 126 submitted survivors, catching 78;
-  48 still need tests or equivalence review. Fresh full coverage, mutation, fuzz
-  and controlled release/soak measurements remain required on final inputs.
+  All 995 tests, doctests, formatting and warning-free Clippy pass (13-11-2026).
+  The remaining 48 mutation survivors are addressed; focused current-code reruns
+  cover 78 affected mutations with 76 caught, two unviable and zero missed/timeouts.
+  Fresh full coverage, mutation, fuzz and controlled release/soak measurements
+  remain required on final inputs.
   Task 11 and activation stay open.
 
 Slice 2 — pure semantics and identity:

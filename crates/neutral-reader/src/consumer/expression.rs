@@ -22,6 +22,10 @@ use neutral_semantics::{
     validate_evaluation_bindings,
 };
 
+#[cfg(test)]
+#[path = "../../tests/internal/expression_request_limits.rs"]
+mod tests;
+
 /// Exact report/features registration and consumer-owned public output associations.
 #[derive(Clone, Copy)]
 pub struct ExpressionConsumerPolicy<'a> {
@@ -258,18 +262,7 @@ impl<'p, 'a> ExpressionConsumerBoundary<'p, 'a> {
                 return Err(ConsumerError::InvalidInput.into());
             }
         }
-        let limits = neutral_ir::expression::profile::ExpressionLimits {
-            bindings: request.limits.bindings.min(self.limits.candidates),
-            dependency_edges: request
-                .limits
-                .dependency_edges
-                .min(self.limits.closure_edges),
-            work: request.limits.work.min(budget.remaining_work()),
-            retained_bytes: request.limits.retained_bytes.min(budget.remaining_bytes()),
-            output_bytes: request.limits.output_bytes.min(self.limits.output_bytes),
-            diagnostics: request.limits.diagnostics.min(self.limits.diagnostics),
-            ..request.limits
-        };
+        let limits = request_limits(request.limits, self.limits, budget);
         Ok(EvaluationRequest {
             selected: request.selected,
             profiles: request.profiles,
@@ -277,5 +270,22 @@ impl<'p, 'a> ExpressionConsumerBoundary<'p, 'a> {
             associations: self.policy.associations,
             limits,
         })
+    }
+}
+
+/// Intersects caller controls with consumer policy and the budget remaining after envelope checks.
+fn request_limits(
+    request: neutral_ir::expression::profile::ExpressionLimits,
+    consumer: ConsumerLimits,
+    budget: &Budget<'_>,
+) -> neutral_ir::expression::profile::ExpressionLimits {
+    neutral_ir::expression::profile::ExpressionLimits {
+        bindings: request.bindings.min(consumer.candidates),
+        dependency_edges: request.dependency_edges.min(consumer.closure_edges),
+        work: request.work.min(budget.remaining_work()),
+        retained_bytes: request.retained_bytes.min(budget.remaining_bytes()),
+        output_bytes: request.output_bytes.min(consumer.output_bytes),
+        diagnostics: request.diagnostics.min(consumer.diagnostics),
+        ..request
     }
 }
