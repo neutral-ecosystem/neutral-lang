@@ -10,7 +10,7 @@ fn system_standalone_probe_help_and_version_are_plain_text() {
     for (argument, expected) in [
         (
             "--help",
-            "Usage: neutral-probe [--json] [--root module::declaration ...] <artifact>\n"
+            "Usage: neutral-probe [--json] [--root module::declaration ...] [--] <artifact>\n"
                 .to_owned(),
         ),
         (

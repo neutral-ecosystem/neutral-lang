@@ -425,7 +425,10 @@ fn atomic_write(destination: &Path, bytes: &[u8], overwrite: bool) -> Result<(),
     }
     let parent = destination.parent().unwrap_or_else(|| Path::new("."));
     let (temporary_path, mut temporary_file) = create_temporary(parent)?;
-    let guard = TemporaryOutput::new(temporary_path.clone());
+    let mut temporary = TemporaryOutput {
+        path: temporary_path,
+        renamed: false,
+    };
     write_temporary(
         temporary_file
             .write_all(bytes)
@@ -433,12 +436,20 @@ fn atomic_write(destination: &Path, bytes: &[u8], overwrite: bool) -> Result<(),
     )?;
     drop(temporary_file);
     if overwrite {
-        fs::rename(&temporary_path, destination)
+        fs::rename(&temporary.path, destination)
+            .map_err(|_| CliFailure::one(ExitClass::Output, "output-commit-failed"))?;
+        temporary.renamed = true;
     } else {
-        fs::hard_link(&temporary_path, destination).and_then(|()| fs::remove_file(&temporary_path))
+        // The link is the commit point. The guard cleans up the temporary name.
+        fs::hard_link(&temporary.path, destination).map_err(|error| {
+            let code = if error.kind() == io::ErrorKind::AlreadyExists {
+                "output-exists"
+            } else {
+                "output-commit-failed"
+            };
+            CliFailure::one(ExitClass::Output, code)
+        })?;
     }
-    .map_err(|_| CliFailure::one(ExitClass::Output, "output-commit-failed"))?;
-    guard.commit();
     Ok(())
 }
 
@@ -474,33 +485,18 @@ fn create_temporary(parent: &Path) -> Result<(PathBuf, File), CliFailure> {
     ))
 }
 
-/// Cleanup guard for an uncommitted atomic temporary output.
+/// Removes the temporary name unless a successful rename already consumed it.
 struct TemporaryOutput {
     /// Exact same-directory temporary path.
     path: PathBuf,
-    /// Whether ownership was transferred to the final destination.
-    committed: std::cell::Cell<bool>,
-}
-
-impl TemporaryOutput {
-    /// Creates an armed cleanup guard.
-    fn new(path: PathBuf) -> Self {
-        Self {
-            path,
-            committed: std::cell::Cell::new(false),
-        }
-    }
-
-    /// Marks the temporary path as successfully committed.
-    fn commit(&self) {
-        self.committed.set(true);
-    }
+    /// Whether a successful rename consumed the temporary name.
+    renamed: bool,
 }
 
 impl Drop for TemporaryOutput {
-    /// Removes an uncommitted temporary file on every return path.
+    /// Removes a temporary name left by a hard link or a failed operation.
     fn drop(&mut self) {
-        if !self.committed.get() {
+        if !self.renamed {
             let _ = fs::remove_file(&self.path);
         }
     }

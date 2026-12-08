@@ -9,6 +9,7 @@ use neutral_probe::{
     output,
 };
 use std::{
+    ffi::OsString,
     fs::File,
     io::{self, Read, Write as _},
     path::Path,
@@ -16,17 +17,17 @@ use std::{
 
 /// Starts the standalone Neutral artifact probe.
 fn main() {
-    if let Err(error) = run(std::env::args().skip(1)) {
+    if let Err(error) = run(std::env::args_os().skip(1)) {
         let _ = writeln!(io::stderr().lock(), "{} {error}", output::ERROR);
         std::process::exit(2);
     }
 }
 
 /// Runs standalone encoded-artifact inspection without linking the compiler.
-fn run(arguments: impl IntoIterator<Item = String>) -> Result<(), String> {
+fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     match arguments.into_iter().collect::<Vec<_>>().as_slice() {
         [argument] if argument == "--help" => emit_stdout(&format!(
-            "Usage: {} [--json] [--root module::declaration ...] <artifact>\n",
+            "Usage: {} [--json] [--root module::declaration ...] [--] <artifact>\n",
             env!("CARGO_PKG_NAME")
         )),
         [argument] if argument == "--version" => emit_stdout(&format!(
@@ -76,23 +77,27 @@ fn emit_stdout(text: &str) -> Result<(), String> {
 }
 
 /// Parses project root selection without changing legacy single-artifact usage.
-fn inspect_arguments(arguments: &[String]) -> Result<(), String> {
+fn inspect_arguments(arguments: &[OsString]) -> Result<(), String> {
     let mut json = false;
     let mut roots = Vec::new();
     let mut path = None;
+    let mut parse_options = true;
     let mut iter = arguments.iter();
     while let Some(argument) = iter.next() {
-        match argument.as_str() {
-            "--json" if !json => json = true,
-            "--root" => roots.push(
+        match argument.to_str().filter(|_| parse_options) {
+            Some("--") => parse_options = false,
+            Some("--json") if !json => json = true,
+            Some("--root") => roots.push(
                 iter.next()
+                    .and_then(|root| root.to_str())
+                    .filter(|root| !root.starts_with('-'))
                     .ok_or("--root requires module::declaration")?
-                    .clone(),
+                    .to_owned(),
             ),
-            flag if flag.starts_with('-') => {
+            _ if parse_options && argument.as_encoded_bytes().starts_with(b"-") => {
                 return Err("unknown or duplicate probe option".to_owned());
             }
-            artifact if path.is_none() => path = Some(Path::new(artifact)),
+            _ if path.is_none() => path = Some(Path::new(argument)),
             _ => {
                 return Err(
                     "exactly one encoded artifact path is required (optionally with --json)"

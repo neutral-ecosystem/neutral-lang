@@ -218,6 +218,59 @@ fn system_standalone_probe_accepts_current_expression_artifact() {
     assert!(!selected.contains("probe::second"));
 }
 
+#[test]
+#[cfg(unix)]
+/// Opens a native artifact path whose filename cannot be represented as UTF-8.
+fn system_standalone_probe_accepts_a_non_utf8_artifact_path() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt as _};
+
+    let (bytes, _) = fixture();
+    let directory = neutral_test_support::TestDirectory::new().unwrap();
+    let path = directory
+        .path()
+        .join(OsStr::from_bytes(b"current-\xff.nir"));
+    fs::write(&path, bytes).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_neutral-probe"))
+        .arg("--json")
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("probe::first")
+    );
+}
+
+#[test]
+/// Lets a caller select an artifact whose relative path begins with a dash.
+fn system_standalone_probe_accepts_an_artifact_after_the_option_terminator() {
+    let (bytes, _) = fixture();
+    let directory = neutral_test_support::TestDirectory::new().unwrap();
+    let artifact = "--current.nir";
+    fs::write(directory.path().join(artifact), bytes).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_neutral-probe"))
+        .current_dir(directory.path())
+        .args(["--json", "--", artifact])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("probe::first")
+    );
+}
+
 /// Unsupported complete frames reject at the process boundary without stdout publication.
 fn reject_standalone_magic(bytes: &[u8]) {
     let directory = neutral_test_support::TestDirectory::new().unwrap();

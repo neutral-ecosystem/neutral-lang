@@ -260,6 +260,34 @@ fn system_cli_file_commands_have_stable_output_policy() {
 }
 
 #[test]
+#[cfg(unix)]
+/// Treats a dangling symlink as an occupied output path without replacing it.
+fn system_cli_no_overwrite_rejects_a_dangling_output_symlink() {
+    let root = TestRoot::new("dangling-output");
+    let source = root.join("source.neu");
+    let destination = root.join("artifact.nir");
+    let missing = root.join("missing");
+    fs::write(&source, MINIMAL_SOURCE).unwrap();
+    std::os::unix::fs::symlink(&missing, &destination).unwrap();
+
+    let output = cli()
+        .args([constants::COMPILE, constants::OUTPUT])
+        .arg(&destination)
+        .arg(source)
+        .output()
+        .unwrap();
+
+    assert_eq!(
+        output.status.code(),
+        Some(i32::from(constants::EXIT_OUTPUT))
+    );
+    assert!(stderr(&output).contains("FAIL output-exists"));
+    assert_eq!(fs::read_link(destination).unwrap(), missing);
+    assert!(!missing.exists());
+    assert!(!has_temporary_file(&root));
+}
+
+#[test]
 /// Exercises source standard input and binary artifact standard output.
 fn system_cli_compile_supports_explicit_standard_streams() {
     let mut child = cli()
