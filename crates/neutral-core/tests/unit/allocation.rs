@@ -97,6 +97,29 @@ fn allocation_observation_is_isolated_and_unwind_safe() {
     assert_eq!(text("recovered").unwrap(), "recovered");
 }
 
+/// Nested counting scopes must leave the outer cancellation tied to its own checkpoint index.
+#[cfg(feature = "allocation-testing")]
+#[test]
+fn nested_allocation_observation_preserves_outer_cancellation_index() {
+    use crate::CancellationToken;
+    use testing::{observe, observe_cancellation};
+
+    let signal = CancellationToken::new();
+    let ((), outer_count) = observe_cancellation(1, &signal, || {
+        text("first outer reservation").unwrap();
+        let ((), inner_count) = observe(None, || {
+            text("first inner reservation").unwrap();
+            text("second inner reservation").unwrap();
+        });
+        assert_eq!(inner_count, 2);
+        assert!(!signal.is_cancelled());
+
+        text("second outer reservation").unwrap();
+        assert!(signal.is_cancelled());
+    });
+    assert_eq!(outer_count, 2);
+}
+
 /// Vector/string growth, boxes and shared headers each reject failure before ownership changes.
 #[cfg(feature = "allocation-testing")]
 #[test]

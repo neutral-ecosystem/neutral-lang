@@ -122,10 +122,24 @@ fn inverted_spans_are_rejected() {
 #[test]
 /// Verifies that CRLF and lone CR retain deterministic original-byte locations.
 fn line_columns_distinguish_supported_line_endings() {
-    let position = line_column_at(b"a\r\nb\rc", 3).expect("offset should be valid");
-    assert_eq!((position.line(), position.column()), (2, 1));
-    let position = line_column_at(b"a\r\nb\rc", 5).expect("offset should be valid");
-    assert_eq!((position.line(), position.column()), (3, 1));
+    for (offset, line, column) in [(0, 1, 1), (2, 2, 1), (3, 2, 1), (5, 3, 1), (6, 3, 2)] {
+        let position = line_column_at(b"a\r\nb\rc", offset).expect("offset should be valid");
+        assert_eq!((position.line(), position.column()), (line, column));
+    }
+}
+
+#[test]
+/// Reports the original offset even when it cannot index a slice on the host.
+fn line_columns_preserve_the_requested_out_of_bounds_offset() {
+    for offset in [2, u64::MAX] {
+        assert_eq!(
+            line_column_at(b"a", offset),
+            Err(super::CoreError::OffsetOutOfBounds {
+                offset,
+                source_bytes: 1,
+            }),
+        );
+    }
 }
 
 #[test]

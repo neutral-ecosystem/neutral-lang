@@ -138,17 +138,14 @@ impl LineColumn {
 ///
 /// Returns [`CoreError::OffsetOutOfBounds`] when `offset` exceeds `bytes`.
 pub fn line_column_at(bytes: &[u8], offset: u64) -> Result<LineColumn, CoreError> {
-    // An unrepresentable host index must fail the bounds check, never wrap into valid input.
-    let offset = usize::try_from(offset).unwrap_or(usize::MAX);
-    // Reject offsets past the final byte boundary while accepting the EOF position.
-    if offset > bytes.len() {
-        return Err(CoreError::OffsetOutOfBounds {
-            // Report the checked offset in the public byte-coordinate representation.
-            offset: u64::try_from(offset).unwrap_or(u64::MAX),
-            // Report the source’s byte count as the range limit.
+    // Validate the prefix while retaining the original offset for error reporting.
+    let prefix = usize::try_from(offset)
+        .ok()
+        .and_then(|end| bytes.get(..end))
+        .ok_or_else(|| CoreError::OffsetOutOfBounds {
+            offset,
             source_bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
-        });
-    }
+        })?;
 
     // Start at the first one-based line.
     let mut line = 1_u64;
@@ -157,8 +154,8 @@ pub fn line_column_at(bytes: &[u8], offset: u64) -> Result<LineColumn, CoreError
     // Start inspecting bytes at the beginning of the captured source.
     let mut index = 0_usize;
     // Consume only bytes preceding the requested boundary.
-    while index < offset {
-        match bytes[index] {
+    while index < prefix.len() {
+        match prefix[index] {
             // A carriage return starts the next logical line.
             b'\r' => {
                 // Increment the logical line immediately on CR.
@@ -166,10 +163,8 @@ pub fn line_column_at(bytes: &[u8], offset: u64) -> Result<LineColumn, CoreError
                 // Reset the byte column when moving to the next line.
                 column = 1;
                 index += 1;
-                // Consume LF only if it precedes the requested offset. At LF itself,
-                // CR has already advanced the line, yielding column one as documented.
-                // Skip the LF in CRLF only when it is strictly before the requested boundary.
-                if index < offset && bytes.get(index) == Some(&b'\n') {
+                // A CRLF’s LF is skipped only if the prefix includes it.
+                if prefix.get(index) == Some(&b'\n') {
                     index += 1;
                 }
             }
