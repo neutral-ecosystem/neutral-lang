@@ -133,6 +133,26 @@ fn automation_test_counts_ignore_metadata_and_substrings() {
     );
 }
 
+/// Selects leaf prefixes only, including when separate binaries share a test name.
+#[test]
+fn cargo_category_selection_is_exact_and_requires_runnable_tests() {
+    let listed = concat!(
+        "tests::inherited_conformance_selection: test\n",
+        "tests::conformance_helpers::ordinary: test\n",
+        "conformance_benchmark: benchmark\n",
+        "conformance_smoke: test\n",
+        "tests::conformance_check: test\n",
+        "tests::conformance_check: test\n",
+    );
+    let ignored = "tests::conformance_check: test\n";
+    assert_eq!(
+        cargo_category_names("conformance", listed, ignored).unwrap(),
+        ["conformance_smoke", "tests::conformance_check"],
+    );
+    assert!(cargo_category_names("unknown", listed, "").is_err());
+    assert!(cargo_category_names("conformance", ignored, ignored).is_err());
+}
+
 /// Unsupported backends and unsafe category filters fail rather than silently changing policy.
 #[test]
 fn automation_test_runner_selection_is_explicit() {
@@ -164,7 +184,7 @@ fn automation_test_arguments_keep_full_gate_complete() {
     assert!(args.contains(&"--ignore-default-filter".to_owned()));
     assert!(args.contains(&"--tests".to_owned()));
     assert!(args.contains(&"--locked".to_owned()));
-    assert!(args.contains(&"test(/(^|::)security_/)".to_owned()));
+    assert!(args.contains(&"test(/(^|::)(security)_[^:]*$/)".to_owned()));
     let unit = TestExecution::load()
         .unwrap()
         .arguments(TestRunner::Cargo, "run", true, false, None)
@@ -185,17 +205,9 @@ fn unit_selection_is_not_all_library_tests() {
             args.windows(2)
                 .any(|pair| pair == ["--exclude", constants::NEUTRAL_TEST_SUITE])
         );
-        for category in [
-            "integration_",
-            "system_",
-            "conformance_",
-            "property_",
-            "security_",
-        ] {
-            assert!(
-                args.iter().any(|argument| argument.contains(category)),
-                "unit command did not exclude {category}"
-            );
+        if backend == TestRunner::Nextest {
+            let excluded = nextest_category_filter(&NON_UNIT_CATEGORIES.join("|"));
+            assert!(args.contains(&format!("not {excluded}")));
         }
         let all = TestExecution::load()
             .unwrap()

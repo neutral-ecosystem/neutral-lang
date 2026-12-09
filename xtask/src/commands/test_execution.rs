@@ -10,14 +10,14 @@ use std::{collections::BTreeMap, env};
 
 /// Existing explicit categories excluded by the focused crate-local unit selection.
 const NON_UNIT_CATEGORIES: &[&str] = &[
-    "integration_",
-    "system_",
-    "conformance_",
-    "property_",
-    "security_",
-    "smoke_",
-    "determinism_",
-    "fuzz_",
+    "integration",
+    "system",
+    "conformance",
+    "property",
+    "security",
+    "smoke",
+    "determinism",
+    "fuzz",
 ];
 
 /// One invocation's backend, profiles, output policy and executable; never cached globally.
@@ -63,6 +63,14 @@ impl TestExecution {
         }
         Ok(())
     }
+    /// Captures a listing with the same Cargo executable used for execution.
+    fn capture(&self, arguments: &[String]) -> Result<String, String> {
+        crate::command_output(
+            &self.cargo,
+            &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
+    }
+
     /// Runs through the shared subprocess adapter without resolving configuration again.
     fn run(&self, arguments: &[String]) -> Result<(), String> {
         crate::run_program(
@@ -137,23 +145,11 @@ impl TestExecution {
                 arguments.extend(["--no-tests", "fail"].map(str::to_owned));
             }
             if let Some(filter) = filter {
-                arguments.extend(["-E".to_owned(), format!("test(/(^|::){filter}_/)")]);
+                arguments.extend(["-E".to_owned(), nextest_category_filter(filter)]);
             }
             if unit {
-                let excluded = NON_UNIT_CATEGORIES
-                    .iter()
-                    .map(|category| format!("test(~{category})"))
-                    .collect::<Vec<_>>()
-                    .join(" | ");
-                arguments.extend(["-E".to_owned(), format!("not ({excluded})")]);
-            }
-        } else if let Some(filter) = filter {
-            arguments.extend(["--".to_owned(), format!("{filter}_")]);
-        }
-        if runner == TestRunner::Cargo && unit {
-            arguments.push("--".to_owned());
-            for category in NON_UNIT_CATEGORIES {
-                arguments.extend(["--skip".to_owned(), (*category).to_owned()]);
+                let excluded = nextest_category_filter(&NON_UNIT_CATEGORIES.join("|"));
+                arguments.extend(["-E".to_owned(), format!("not {excluded}")]);
             }
         }
         if action == "run" {
@@ -324,13 +320,64 @@ fn execute(
 ) -> Result<(), String> {
     execution.verify()?;
     let backend = execution.backend;
-    let arguments = execution.arguments(backend, "run", unit, full_gate, filter)?;
+    let mut arguments = execution.arguments(backend, "run", unit, full_gate, filter)?;
+    if backend == TestRunner::Cargo && (unit || filter.is_some()) {
+        add_cargo_selection(execution, &mut arguments, unit, full_gate, filter)?;
+    }
     crate::output::info(format!(
         "tests: {:?}{}",
         backend,
         if full_gate { " (full gate)" } else { "" }
     ));
     execution.run(&arguments)
+}
+
+/// Adds exact libtest selectors based on the actual test names reported by Cargo.
+fn add_cargo_selection(
+    execution: &TestExecution,
+    arguments: &mut Vec<String>,
+    unit: bool,
+    full_gate: bool,
+    filter: Option<&str>,
+) -> Result<(), String> {
+    let mut listing = execution.arguments(TestRunner::Cargo, "list", unit, full_gate, None)?;
+    listing.extend(["--", "--list"].map(str::to_owned));
+    if let Some(category) = filter {
+        listing.push(format!("{category}_"));
+    }
+    let listed = execution.capture(&listing)?;
+    if execution.verbose {
+        arguments.push("--".to_owned());
+    }
+    arguments.extend(["--exact", "--test"].map(str::to_owned));
+    if let Some(category) = filter {
+        listing.push("--ignored".to_owned());
+        let ignored = execution.capture(&listing)?;
+        let names = cargo_category_names(category, &listed, &ignored)?;
+        arguments.extend(names.into_iter().map(str::to_owned));
+    } else {
+        for name in cargo_test_names(&listed).filter(|name| {
+            NON_UNIT_CATEGORIES
+                .iter()
+                .any(|category| in_category(name, category))
+        }) {
+            arguments.extend(["--skip", name].map(str::to_owned));
+        }
+    }
+    Ok(())
+}
+
+/// Matches a category pattern against the leaf segment of a Nextest test name.
+fn nextest_category_filter(categories: &str) -> String {
+    format!("test(/(^|::)({categories})_[^:]*$/)")
+}
+
+/// Matches the category prefix on the test function, independent of its module path.
+fn in_category(name: &str, category: &str) -> bool {
+    name.rsplit("::")
+        .next()
+        .and_then(|leaf| leaf.strip_prefix(category))
+        .is_some_and(|suffix| suffix.starts_with('_'))
 }
 
 /// Counts actual runnable test names, never occurrences in binary paths, banners, or metadata.
@@ -343,12 +390,8 @@ fn counts<'a>(
         .map(|name| (name.clone(), 0))
         .collect::<BTreeMap<_, _>>();
     for name in names {
-        let leaf = name.rsplit("::").next().unwrap_or(name);
         for (category, count) in &mut counts {
-            if leaf
-                .strip_prefix(category.as_str())
-                .is_some_and(|suffix| suffix.starts_with('_'))
-            {
+            if in_category(name, category) {
                 *count += 1;
             }
         }
@@ -361,6 +404,27 @@ fn cargo_test_names(list: &str) -> impl Iterator<Item = &str> {
     list.lines().filter_map(|line| line.strip_suffix(": test"))
 }
 
+/// Resolves exact libtest filters and rejects categories without a runnable test.
+fn cargo_category_names<'a>(
+    category: &str,
+    listed: &'a str,
+    ignored: &str,
+) -> Result<Vec<&'a str>, String> {
+    let mut names = cargo_test_names(listed)
+        .filter(|name| in_category(name, category))
+        .collect::<Vec<_>>();
+    let ignored = cargo_test_names(ignored)
+        .filter(|name| in_category(name, category))
+        .count();
+    if names.len() <= ignored {
+        return Err(format!("no runnable tests in category {category}"));
+    }
+    // Distinct binaries can share a test name. One exact filter selects every occurrence.
+    names.sort_unstable();
+    names.dedup();
+    Ok(names)
+}
+
 /// Verifies category minima using nextest's own typed listing format or explicit libtest records.
 fn verify_counts(execution: &TestExecution, profile: &str, full_gate: bool) -> Result<(), String> {
     let minimums = configuration::test_minimums(profile)?;
@@ -371,10 +435,7 @@ fn verify_counts(execution: &TestExecution, profile: &str, full_gate: bool) -> R
     } else {
         args.extend(["--", "--list"].map(str::to_owned));
     }
-    let output = crate::command_output(
-        &execution.cargo,
-        &args.iter().map(String::as_str).collect::<Vec<_>>(),
-    )?;
+    let output = execution.capture(&args)?;
     let discovered = if backend == TestRunner::Nextest {
         let listing = TestListSummary::parse_json(&output)
             .map_err(|error| format!("invalid nextest inventory: {error}"))?;
@@ -402,10 +463,7 @@ fn verify_counts(execution: &TestExecution, profile: &str, full_gate: bool) -> R
         let mut discovered = counts(&minimums, cargo_test_names(&output));
         // Libtest's default listing includes ignored tests; subtract its explicit ignored-only listing.
         args.push("--ignored".to_owned());
-        let ignored = crate::command_output(
-            &execution.cargo,
-            &args.iter().map(String::as_str).collect::<Vec<_>>(),
-        )?;
+        let ignored = execution.capture(&args)?;
         let ignored = counts(&minimums, cargo_test_names(&ignored));
         for (category, count) in &mut discovered {
             *count = count

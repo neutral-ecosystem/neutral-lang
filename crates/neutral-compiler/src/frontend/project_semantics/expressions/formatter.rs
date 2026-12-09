@@ -83,14 +83,12 @@ fn normalize(
                 if bytes[index] == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
                     index += 1;
                 }
-                while output.last() == Some(&b' ') {
-                    output.pop();
-                }
                 index += 1;
             }
             _ => {
                 let start = index;
-                if bytes[index] == b'/' && bytes.get(index + 1) == Some(&b'/') {
+                let line_comment = bytes[index..].starts_with(b"//");
+                if line_comment {
                     while index < bytes.len() && !matches!(bytes[index], b'\r' | b'\n') {
                         check_cancel(cancel)?;
                         index += 1;
@@ -142,6 +140,9 @@ fn normalize(
                     append_indent(&mut output, layout_depth, limit, cancel)?;
                     append(&mut output, token, limit, cancel)?;
                 } else if token == b"," && layout_depth > 0 {
+                    if output.ends_with(b"\n") {
+                        append_indent(&mut output, layout_depth, limit, cancel)?;
+                    }
                     append(&mut output, b",\n", limit, cancel)?;
                 } else {
                     emit_pending(
@@ -156,13 +157,17 @@ fn normalize(
                         append(&mut output, b" ", limit, cancel)?;
                     }
                     append(&mut output, token, limit, cancel)?;
+                    // A following delimiter must stay outside the line comment.
+                    if line_comment {
+                        append(&mut output, b"\n", limit, cancel)?;
+                    }
                 }
                 pending_space = false;
                 pending_newline = false;
             }
         }
     }
-    while output.last() == Some(&b' ') || output.last() == Some(&b'\n') {
+    while output.last() == Some(&b'\n') {
         output.pop();
     }
     append(&mut output, b"\n", limit, cancel)?;
@@ -196,8 +201,10 @@ fn emit_pending(
 /// Identifies lexical boundaries the formatter must keep as separate chunks.
 fn token_boundary(bytes: &[u8], index: usize) -> bool {
     index >= bytes.len()
-        || bytes[index].is_ascii_whitespace()
-        || matches!(bytes[index], b'{' | b'}' | b'[' | b']' | b',' | b'"')
+        || matches!(
+            bytes[index],
+            b' ' | b'\t' | b'\r' | b'\n' | b'{' | b'}' | b'[' | b']' | b',' | b'"'
+        )
         || (bytes[index] == b'/'
             && bytes
                 .get(index + 1)

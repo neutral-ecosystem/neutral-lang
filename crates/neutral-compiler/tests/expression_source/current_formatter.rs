@@ -45,6 +45,33 @@ public expand items=Item(value:item) for(item in [1,2])
 }
 
 #[test]
+fn line_comments_keep_their_bytes_and_do_not_swallow_separators() {
+    let source = concat!(
+        "neu \"1.0\"\nmodule example::expressions\n",
+        "public record Pair { num first // record member  \r\n, num second }\n",
+        "public List<num> values = [1 // list item  \n, 2]\n",
+        "// final comment  ",
+    );
+    let cancel = CancellationToken::new();
+    let captured = capture(source, ExpressionLimits::hard(), ExpansionLimits::hard());
+    let formatted = format_expression_source(&captured, "example::expressions", &cancel).unwrap();
+    let text = std::str::from_utf8(&formatted).unwrap();
+    assert!(text.contains("    num first // record member  \n    ,\n    num second"));
+    assert!(text.contains("    1 // list item  \n    ,\n    2"));
+    assert!(text.ends_with("// final comment  \n"));
+
+    let recaptured = capture(text, ExpressionLimits::hard(), ExpansionLimits::hard());
+    let original_ir = compile_expression_project(&captured, &cancel).unwrap();
+    let formatted_ir = compile_expression_project(&recaptured, &cancel).unwrap();
+    assert_eq!(original_ir.declarations, formatted_ir.declarations);
+    assert_eq!(original_ir.interface_digest, formatted_ir.interface_digest);
+    assert_eq!(
+        format_expression_source(&recaptured, "example::expressions", &cancel).unwrap(),
+        formatted,
+    );
+}
+
+#[test]
 fn braces_and_lists_use_indented_multiline_layout_and_output_limit() {
     let source = "neu \"1.0\"\nmodule example::expressions\npublic record R{num a,string b}\nList<num> values=[1,2]\n";
     let captured = capture(source, ExpressionLimits::hard(), ExpansionLimits::hard());
