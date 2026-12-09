@@ -157,15 +157,9 @@ fn header_end(bytes: &[u8]) -> usize {
             if bytes[i].is_ascii_whitespace() {
                 i += 1;
             } else if bytes[i..].starts_with(b"//") {
-                while i < bytes.len() && bytes[i] != b'\n' {
-                    i += 1;
-                }
+                i = line_comment_end(bytes, i);
             } else if bytes[i..].starts_with(b"/*") {
-                i += 2;
-                while i < bytes.len() && !bytes[i..].starts_with(b"*/") {
-                    i += 1;
-                }
-                i = (i + 2).min(bytes.len());
+                i = block_comment_end(bytes, i);
             } else {
                 break;
             }
@@ -178,7 +172,9 @@ fn header_end(bytes: &[u8]) -> usize {
             return start;
         }
         while i < bytes.len() && !matches!(bytes[i], b'\n' | b'\r') {
-            if bytes[i] == b'"' {
+            if bytes[i..].starts_with(b"//") {
+                i = line_comment_end(bytes, i);
+            } else if bytes[i] == b'"' {
                 i += 1;
                 while i < bytes.len() && bytes[i] != b'"' {
                     if bytes[i] == b'\\' {
@@ -188,16 +184,29 @@ fn header_end(bytes: &[u8]) -> usize {
                 }
                 i = (i + 1).min(bytes.len());
             } else if bytes[i..].starts_with(b"/*") {
-                i += 2;
-                while i < bytes.len() && !bytes[i..].starts_with(b"*/") {
-                    i += 1;
-                }
-                i = (i + 2).min(bytes.len());
+                i = block_comment_end(bytes, i);
             } else {
                 i += 1;
             }
         }
     }
+}
+
+/// Stops at either physical line-ending byte, leaving it for the caller.
+fn line_comment_end(bytes: &[u8], mut index: usize) -> usize {
+    while index < bytes.len() && !matches!(bytes[index], b'\n' | b'\r') {
+        index += 1;
+    }
+    index
+}
+
+/// Retains the complete comment prefix so the graph lexer can diagnose a missing close.
+fn block_comment_end(bytes: &[u8], start: usize) -> usize {
+    let mut index = start + 2;
+    while index < bytes.len() && !bytes[index..].starts_with(b"*/") {
+        index += 1;
+    }
+    (index + 2).min(bytes.len())
 }
 
 /// Unpublished logical imports plus numeric edges for the bounded SCC traversal.

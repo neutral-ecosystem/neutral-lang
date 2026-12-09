@@ -97,7 +97,7 @@ pub(super) struct Resolver<'a> {
     pub(super) roots: BTreeMap<ModuleSymbolIdentity, Root>,
     /// Exact resolved binding signatures.
     pub(super) types: BTreeMap<ModuleSymbolIdentity, T>,
-    /// Complete source contract bodies including materialized defaults.
+    /// Complete source contract bodies in canonical owner order, including materialized defaults.
     pub(super) definitions: Vec<SourceCompositionDefinition>,
     /// Charged resolver work.
     pub(super) work: u64,

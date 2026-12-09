@@ -473,6 +473,26 @@ fn output_rejects_malformed_and_incompatible_selector_contracts() {
     );
 }
 
+/// Inline comments cannot make import scanning consume the following declaration.
+#[test]
+fn import_comments_keep_comment_punctuation_out_of_header_scanning() {
+    for punctuation in ["\"", "/*"] {
+        let body = format!(
+            "import demo::definition as definition // {punctuation}\nbool result = definition::enabled && false"
+        );
+        let ir = compile_sources(&[
+            (
+                "source:definition",
+                "demo::definition",
+                "public bool enabled = true",
+            ),
+            ("source:caller", "demo::caller", &body),
+        ])
+        .unwrap_or_else(|error| panic!("{punctuation:?}: {error:?}"));
+        assert_eq!(value(&ir, "result"), &V::Bool(false));
+    }
+}
+
 /// Imported templates keep their defining module's nominal types and source spans.
 #[test]
 fn imported_public_template_keeps_definition_scope() {

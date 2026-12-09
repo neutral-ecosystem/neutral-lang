@@ -79,7 +79,25 @@ impl Resolver<'_> {
                 });
             }
         }
+        self.definitions
+            .sort_unstable_by(|a, b| a.owner.cmp(&b.owner));
         Ok(())
+    }
+
+    /// Finds the stable owner position in the canonical source definition vector.
+    fn source_definition_index(&self, owner: &ModuleSymbolIdentity) -> Option<usize> {
+        self.definitions
+            .binary_search_by(|definition| definition.owner.cmp(owner))
+            .ok()
+    }
+
+    /// Borrows one source record or variant without copying its contract.
+    pub(in super::super) fn source_definition(
+        &self,
+        owner: &ModuleSymbolIdentity,
+    ) -> Option<&SourceCompositionDefinition> {
+        self.source_definition_index(owner)
+            .map(|index| &self.definitions[index])
     }
 
     /// Resolves closed source defaults against the complete nominal type set.
@@ -87,6 +105,9 @@ impl Resolver<'_> {
         // Parse closed defaults against the complete set of source and vocabulary types.
         let mut defaults = Vec::new();
         for root in roots.iter().filter(|r| r.ty.is_none() && !r.variant) {
+            let definition = self
+                .source_definition_index(&root.owner)
+                .ok_or_else(|| fail(codes::INVALID_SOURCE, Some(root.location)))?;
             for member in split(&root.tokens)? {
                 if let Some(eq) = member
                     .iter()
@@ -99,41 +120,26 @@ impl Resolver<'_> {
                     else {
                         return Err(fail(codes::INVALID_SOURCE, Some(root.location)));
                     };
-                    let Some(ty) = self
-                        .definitions
-                        .iter()
-                        .find(|d| d.owner == root.owner)
-                        .and_then(|d| match &d.definition.body {
-                            B::Record(fs) => fs.iter().find(|f| f.name == *name).map(|f| &f.ty),
-                            B::Variant(_) => None,
-                        })
-                    else {
+                    let B::Record(fields) = &self.definitions[definition].definition.body else {
                         return Err(fail(codes::INVALID_SOURCE, Some(root.location)));
                     };
-                    let ty = retain(ty.try_clone())?;
+                    let field = fields
+                        .binary_search_by(|field| field.name.cmp(name))
+                        .map_err(|_| fail(codes::INVALID_SOURCE, Some(root.location)))?;
+                    let ty = retain(fields[field].ty.try_clone())?;
                     let value = self.value(root, &ty, &member[eq + 1..], 0)?;
                     reserve(&mut defaults, 1)?;
-                    defaults.push((
-                        retain(root.owner.try_clone())?,
-                        retain(name.try_clone())?,
-                        closed(value)?,
-                    ));
+                    defaults.push((definition, field, closed(value)?));
                 }
             }
         }
-        for (owner, name, value) in defaults {
-            // Mutate definitions only after collecting parsed defaults, avoiding an order-dependent partial lookup scope.
-            let Some(d) = self.definitions.iter_mut().find(|d| d.owner == owner) else {
+        // Install together after parsing against the same complete, unchanged signature set.
+        for (definition, field, value) in defaults {
+            let B::Record(fields) = &mut self.definitions[definition].definition.body else {
                 return Err(fail(codes::INVALID_SOURCE, None));
             };
-            let B::Record(fields) = &mut d.definition.body else {
-                return Err(fail(codes::INVALID_SOURCE, None));
-            };
-            let Some(f) = fields.iter_mut().find(|f| f.name == name) else {
-                return Err(fail(codes::INVALID_SOURCE, None));
-            };
-            f.presence = FieldPresence::Defaulted;
-            f.default = Some(value);
+            fields[field].presence = FieldPresence::Defaulted;
+            fields[field].default = Some(value);
         }
         Ok(())
     }
@@ -253,10 +259,8 @@ impl Resolver<'_> {
         let catalogue = self.captured.catalogue();
         let body = match ty {
             T::Nominal(owner) => self
-                .definitions
-                .iter()
-                .find(|d| d.owner == *owner)
-                .map(|d| &d.definition.body),
+                .source_definition_index(owner)
+                .map(|index| &self.definitions[index].definition.body),
             T::VocabularyNominal {
                 identity,
                 version,

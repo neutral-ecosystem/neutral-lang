@@ -317,6 +317,18 @@ fn nominal_constructors_reject_invalid_fields_and_tags() {
     }
 }
 
+/// A header comment ends at the same physical line break as a source comment.
+#[test]
+fn header_comments_leave_expression_tokens_to_the_expression_lexer() {
+    for newline in ["\n", "\r", "\r\n"] {
+        let ir = compile(&format!(
+            "// header comment{newline}bool result = true && false"
+        ))
+        .unwrap_or_else(|error| panic!("{newline:?}: {error:?}"));
+        assert_eq!(value(&ir, "result"), &V::Bool(false));
+    }
+}
+
 /// Nested interpolation balances braces and strings while decoding literal Unicode and escapes.
 #[test]
 fn nested_interpolation_and_comments_preserve_literal_result() {
