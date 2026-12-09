@@ -329,6 +329,20 @@ fn header_comments_leave_expression_tokens_to_the_expression_lexer() {
     }
 }
 
+/// Delimiters in comments belong to the comment, including inside nested interpolation.
+#[test]
+fn interpolation_ignores_delimiters_inside_comments() {
+    for expression in [
+        r#"$"value ${"ok" /* } { " */}""#,
+        "$\"value ${\"ok\" // } { \"\n}\"",
+        r#"$"value ${$"${/* } */ "ok"}"}""#,
+    ] {
+        let ir = compile(&format!("string result = {expression}"))
+            .unwrap_or_else(|error| panic!("{expression:?}: {error:?}"));
+        assert_eq!(value(&ir, "result"), &V::String("value ok".into()));
+    }
+}
+
 /// Nested interpolation balances braces and strings while decoding literal Unicode and escapes.
 #[test]
 fn nested_interpolation_and_comments_preserve_literal_result() {

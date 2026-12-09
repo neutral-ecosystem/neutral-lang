@@ -71,6 +71,8 @@ fn raw_strings_and_interpolations_reject_truncated_groups_and_limits() {
         b"\"unfinished".as_slice(),
         b"$\"${1",
         b"$\"${\"unfinished",
+        b"$\"${value /* }\"",
+        b"$\"${value // }\"",
         b"\"trailing\\",
     ] {
         assert_eq!(
@@ -96,10 +98,32 @@ fn raw_strings_and_interpolations_reject_truncated_groups_and_limits() {
     );
 }
 
+/// The lexical depth limit also applies across nested interpolated strings.
+#[test]
+fn nested_interpolations_share_the_lexical_depth_limit() {
+    let cancel = CancellationToken::new();
+    let source = br#"$"${$"${"inner"}"}""#;
+    let mut bounded = budget(&cancel);
+    bounded.expression.syntax_depth = 1;
+    assert_eq!(
+        lex(source, 0, &mut bounded).err(),
+        Some(error(ec::EXP_LIMIT, None))
+    );
+    let mut exact = budget(&cancel);
+    exact.expression.syntax_depth = 2;
+    assert_eq!(lex(source, 0, &mut exact).unwrap().len(), 1);
+}
+
 /// Inner comment and string scans observe work exhaustion and cancellation before publication.
 #[test]
 fn raw_scans_check_inner_work_and_cancellation_boundaries() {
-    for source in ["/* long comment */", "\"long string\"", "$\"${value}\""] {
+    for source in [
+        "/* long comment */",
+        "\"long string\"",
+        "$\"${value}\"",
+        "$\"${value /* } */}\"",
+        "$\"${value // }\n}\"",
+    ] {
         let cancel = CancellationToken::new();
         let mut baseline = budget(&cancel);
         lex(source.as_bytes(), 0, &mut baseline).unwrap();

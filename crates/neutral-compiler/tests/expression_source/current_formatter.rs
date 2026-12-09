@@ -72,6 +72,31 @@ fn line_comments_keep_their_bytes_and_do_not_swallow_separators() {
 }
 
 #[test]
+fn formatting_preserves_multiline_interpolation_comments() {
+    let quoted = "$\"${\"ok\" /* } */ // }\n}\"";
+    let source =
+        format!("neu \"1.0\"\nmodule example::expressions\npublic string result={quoted}\n");
+    let cancel = CancellationToken::new();
+    let captured = capture(&source, ExpressionLimits::hard(), ExpansionLimits::hard());
+    let output = format_expression_source(&captured, "example::expressions", &cancel).unwrap();
+    let text = std::str::from_utf8(&output).unwrap();
+    assert!(text.contains(quoted));
+    let recaptured = capture(text, ExpressionLimits::hard(), ExpansionLimits::hard());
+    assert_eq!(
+        format_expression_source(&recaptured, "example::expressions", &cancel).unwrap(),
+        output,
+    );
+    assert_eq!(
+        compile_expression_project(&captured, &cancel)
+            .unwrap()
+            .declarations,
+        compile_expression_project(&recaptured, &cancel)
+            .unwrap()
+            .declarations,
+    );
+}
+
+#[test]
 fn braces_and_lists_use_indented_multiline_layout_and_output_limit() {
     let source = "neu \"1.0\"\nmodule example::expressions\npublic record R{num a,string b}\nList<num> values=[1,2]\n";
     let captured = capture(source, ExpressionLimits::hard(), ExpansionLimits::hard());

@@ -111,6 +111,7 @@ pub(super) fn lex<'a>(
     state: &mut Budget<'_>,
 ) -> Result<Vec<Lex<'a>>, E> {
     let source = std::str::from_utf8(bytes).map_err(|_| error(ec::EXP_SYNTAX, None))?;
+    let syntax_depth = state.expression.syntax_depth;
     // Charge the complete slice once, including skipped whitespace and comments.
     state.charge(bytes.len() as u64)?;
     let mut result = Vec::new();
@@ -130,28 +131,22 @@ pub(super) fn lex<'a>(
                 }
             }
             b'/' if bytes.get(i + 1) == Some(&b'/') => {
-                while i < bytes.len() && !matches!(bytes[i], b'\n' | b'\r') {
-                    i += 1;
-                }
+                i = super::quoted::line_comment_end(bytes, i, &mut || Ok(()))?;
                 continue;
             }
             b'/' if bytes.get(i + 1) == Some(&b'*') => {
-                i += 2;
-                while i + 1 < bytes.len() && &bytes[i..i + 2] != b"*/" {
-                    state.charge(1)?;
-                    i += 1;
-                }
-                if i + 1 >= bytes.len() {
-                    return Err(error(ec::EXP_SYNTAX, None));
-                }
-                i += 2;
+                i = super::quoted::block_comment_end(bytes, i, &mut || state.charge(1))?;
                 continue;
             }
             b'"' => {
-                i = string_end(source, i, false, state)?;
+                i = super::quoted::string_end(bytes, i, false, syntax_depth, &mut || {
+                    state.charge(1)
+                })?;
             }
             b'$' if bytes.get(i + 1) == Some(&b'"') => {
-                i = string_end(source, i + 1, true, state)?;
+                i = super::quoted::string_end(bytes, i + 1, true, syntax_depth, &mut || {
+                    state.charge(1)
+                })?;
             }
             b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
                 i += 1;
@@ -236,72 +231,18 @@ pub(super) fn lex<'a>(
     Ok(result)
 }
 
-/// Finds the end of a quoted or interpolated string without decoding its value.
-///
-/// Nested `${...}` groups are scanned only in interpolation mode. Escaped quotes
-/// cannot terminate the string, and raw line endings are always syntax errors.
-fn string_end(
-    source: &str,
-    quote: usize,
-    interpolation: bool,
-    state: &mut Budget<'_>,
-) -> Result<usize, E> {
-    let bytes = source.as_bytes();
-    let mut i = quote + 1;
-    while i < bytes.len() {
-        state.charge(1)?;
-        match bytes[i] {
-            b'\\' => {
-                i += 2;
-            }
-            b'"' => return Ok(i + 1),
-            b'\r' | b'\n' => return Err(error(ec::EXP_SYNTAX, None)),
-            b'$' if interpolation && bytes.get(i + 1) == Some(&b'{') => {
-                i = interpolation_end(source, i + 2, state)? + 1;
-            }
-            _ => i += 1,
-        }
-    }
-    Err(error(ec::EXP_SYNTAX, None))
-}
-/// Returns the byte index of the matching interpolation close.
-///
-/// Start at the first byte after `${`. Nested braces consume syntax depth;
-/// braces inside quoted or interpolated strings belong to those strings.
-///
-/// # Errors
-/// Rejects an unterminated group, excessive nesting, exhausted work or cancellation.
+/// Finds the closing brace of an interpolation while debiting parser work.
 pub(super) fn interpolation_end(
     source: &str,
-    mut i: usize,
+    start: usize,
     state: &mut Budget<'_>,
 ) -> Result<usize, E> {
-    let bytes = source.as_bytes();
-    // The opening `${` was consumed by the caller and still contributes one nesting level.
-    let mut depth = 1;
-    while i < bytes.len() {
-        state.charge(1)?;
-        match bytes[i] {
-            b'"' => i = string_end(source, i, false, state)?,
-            b'$' if bytes.get(i + 1) == Some(&b'"') => i = string_end(source, i + 1, true, state)?,
-            b'{' => {
-                depth += 1;
-                if depth > state.expression.syntax_depth {
-                    return Err(error(ec::EXP_LIMIT, None));
-                }
-                i += 1;
-            }
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Ok(i);
-                }
-                i += 1;
-            }
-            _ => i += 1,
-        }
-    }
-    Err(error(ec::EXP_SYNTAX, None))
+    super::quoted::interpolation_end(
+        source.as_bytes(),
+        start,
+        state.expression.syntax_depth,
+        &mut || state.charge(1),
+    )
 }
 
 /// Decodes an ordinary literal using the shared source-string rules.
@@ -479,16 +420,43 @@ pub(super) fn parse_source<'a>(
     state: &mut State<'a, '_>,
 ) -> Result<(), E> {
     let tokens = lex(source.bytes(), 0, &mut state.budget)?;
+    let mut remaining = tokens.iter().peekable();
     let mut statement: Vec<Lex<'_>> = Vec::new();
     let mut depth = 0_u64;
     let mut headers_done = false;
-    for (i, token) in tokens.iter().enumerate() {
+    while let Some(token) = remaining.next() {
         if token.spelling.starts_with(['\n', '\r']) {
-            // Matrix clauses may start on the next physical line without ending the expansion.
-            let continuation = tokens[i + 1..]
-                .iter()
-                .find(|t| !t.spelling.starts_with(['\n', '\r']))
-                .is_some_and(|t| matches!(t.spelling, "for" | "where" | "exclude"));
+            // Look ahead once per run of line endings, including empty lines before matrix clauses.
+            while remaining
+                .next_if(|t| t.spelling.starts_with(['\n', '\r']))
+                .is_some()
+            {
+                state.budget.charge(0)?;
+            }
+            let is_matrix = matches!(
+                statement.as_slice(),
+                [
+                    Lex {
+                        spelling: "expand",
+                        ..
+                    },
+                    ..
+                ] | [
+                    Lex {
+                        spelling: "public",
+                        ..
+                    },
+                    Lex {
+                        spelling: "expand",
+                        ..
+                    },
+                    ..
+                ]
+            );
+            let continuation = is_matrix
+                && remaining
+                    .peek()
+                    .is_some_and(|t| matches!(t.spelling, "for" | "where" | "exclude"));
             if depth == 0 && !statement.is_empty() && !continuation {
                 let header = is_header_keyword(statement[0].spelling);
                 if header && headers_done {
@@ -791,15 +759,21 @@ fn matrix<'a>(
     if tokens.get(cursor).is_some_and(|t| t.spelling == "where") {
         cursor += 1;
         let end = tokens[cursor..]
-            .iter()
-            .position(|t| t.spelling == "exclude")
+            .windows(2)
+            .position(|pair| pair[0].spelling == "exclude" && pair[1].spelling == "[")
             .map_or(tokens.len(), |i| i + cursor);
+        if cursor == end {
+            return Err(error(ec::TPL_SYNTAX, Some(location)));
+        }
         filter = alloc(copy_slice(&tokens[cursor..end]))?;
         cursor = end;
     }
     let mut exclusions = Vec::new();
     if tokens.get(cursor).is_some_and(|t| t.spelling == "exclude") {
         cursor += 1;
+        if cursor == tokens.len() {
+            return Err(error(ec::TPL_SYNTAX, Some(location)));
+        }
         exclusions = alloc(copy_slice(&tokens[cursor..]))?;
         cursor = tokens.len();
     }

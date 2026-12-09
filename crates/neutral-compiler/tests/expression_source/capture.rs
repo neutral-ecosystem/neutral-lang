@@ -70,6 +70,86 @@ fn expression_capture_failure(
     }
 }
 
+/// Capture accepts the physical line endings and inline comments used by the source lexer.
+#[test]
+fn vocabulary_capture_accepts_header_trivia_and_physical_line_endings() {
+    for newline in ["\n", "\r\n", "\r"] {
+        let source = [
+            "neu \"1.0\"",
+            "module project::main",
+            "  use\tExampleDomain as domain// use IgnoredDomain as ignored",
+            "public domain::Item item = {}",
+        ]
+        .join(newline);
+        let cancel = CancellationToken::new();
+        let captured = capture_expression_project(capture_expression_with_controls(
+            expression_profile::CAPTURE_REQUEST_VERSION,
+            expression_profile::SemanticProfiles::try_frozen().unwrap(),
+            ExpressionLimits::hard(),
+            ExpansionLimits::hard(),
+            source.as_bytes(),
+            cancel.clone(),
+        ))
+        .unwrap_or_else(|error| panic!("{newline:?}: {error:?}"));
+        assert_eq!(captured.vocabularies().len(), 1);
+        assert_eq!(captured.sources()[0].bytes(), source.as_bytes());
+        compile_expression_project(&captured, &cancel).unwrap();
+    }
+}
+
+/// One exact lock may serve several modules, but one module cannot declare it twice.
+#[test]
+fn vocabulary_capture_rejects_repeated_identity_in_one_module() {
+    let source =
+        b"neu \"1.0\"\nmodule project::main\nuse ExampleDomain as one\nuse ExampleDomain as two\n";
+    let failure = expression_capture_failure(capture_expression_project(
+        capture_expression_with_controls(
+            expression_profile::CAPTURE_REQUEST_VERSION,
+            expression_profile::SemanticProfiles::try_frozen().unwrap(),
+            ExpressionLimits::hard(),
+            ExpansionLimits::hard(),
+            source,
+            CancellationToken::new(),
+        ),
+    ));
+    assert_eq!(failure.code(), ProjectCaptureError::InvalidHeader.code());
+}
+
+/// Independent modules can bind the same lock to their own local aliases.
+#[test]
+fn vocabulary_capture_shares_one_lock_across_modules() {
+    let sources = [("alpha", "first"), ("beta", "second")]
+        .into_iter()
+        .map(|(module, alias)| {
+            CapturedSourceInput::new(
+                format!("source:{module}"),
+                module,
+                format!(
+                    "neu \"1.0\"\nmodule {module}\nuse ExampleDomain as {alias}\npublic {alias}::Item item = {{}}\n"
+                )
+                .into_bytes(),
+            )
+        })
+        .collect();
+    let cancel = CancellationToken::new();
+    let captured = capture_expression_project(request_with_inputs(
+        sources,
+        vec![expression_vocabulary()],
+        expression_profile::CAPTURE_REQUEST_VERSION,
+        expression_profile::SemanticProfiles::try_frozen().unwrap(),
+        CompositionLimits::from_vocabulary(VocabularyLimits::from_structural(
+            StructuralLimits::new(1_048_576, 64).unwrap(),
+        )),
+        (ExpressionLimits::hard(), ExpansionLimits::hard()),
+        cancel.clone(),
+    ))
+    .unwrap();
+    assert_eq!(captured.vocabularies().len(), 1);
+    let ir = compile_expression_project(&captured, &cancel).unwrap();
+    assert_eq!(ir.declarations.len(), 2);
+    assert_eq!(ir.declarations[0].signature, ir.declarations[1].signature);
+}
+
 /// `/3` capture returns the exact accepted lock, profile and independent controls.
 #[test]
 fn captured_expression_companions_preserve_exact_inputs() {

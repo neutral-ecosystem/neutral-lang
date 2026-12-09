@@ -75,6 +75,8 @@ mod formatter;
 mod lowering;
 /// Contextual successor lexical/source syntax.
 mod parser;
+/// Lexical boundaries shared by expression parsing and formatting.
+mod quoted;
 /// Exact all-branch expression typing and stable names.
 mod resolution;
 /// Shared preflight/debit for typed subtree copies and stable keys.

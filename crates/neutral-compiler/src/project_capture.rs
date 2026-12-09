@@ -804,7 +804,7 @@ fn scan_headers<'a>(
     cancellation: Option<&CancellationToken>,
 ) -> Result<HeaderFacts<'a>, ProjectCaptureError> {
     let source = std::str::from_utf8(bytes).map_err(|_| ProjectCaptureError::InvalidHeader)?;
-    let mut lines = source.lines();
+    let mut lines = physical_lines(source);
     let language = lines.next().ok_or(ProjectCaptureError::InvalidHeader)?;
     let profile = language
         .strip_prefix("neu \"")
@@ -819,9 +819,12 @@ fn scan_headers<'a>(
     let mut vocabularies = OrderedSet::new();
     for (identity, _) in scan_vocabulary_requirements_policy(source, cancellation)? {
         capture_cancelled(cancellation)?;
-        vocabularies
+        if !vocabularies
             .insert(identity)
-            .map_err(|_| ProjectCaptureError::LimitExceeded)?;
+            .map_err(|_| ProjectCaptureError::LimitExceeded)?
+        {
+            return Err(ProjectCaptureError::InvalidHeader);
+        }
     }
     Ok(HeaderFacts {
         profile,
@@ -830,7 +833,24 @@ fn scan_headers<'a>(
     })
 }
 
-/// Scans exact module-local aliases; repeated identities may have distinct aliases.
+/// Splits LF, CRLF and CR lines without changing the captured source bytes.
+fn physical_lines(mut source: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        if source.is_empty() {
+            return None;
+        }
+        if let Some(end) = source.find(['\r', '\n']) {
+            let (line, ending) = source.split_at(end);
+            let width = if ending.starts_with("\r\n") { 2 } else { 1 };
+            source = &ending[width..];
+            Some(line)
+        } else {
+            Some(std::mem::take(&mut source))
+        }
+    })
+}
+
+/// Scans vocabulary identities and exact module-local aliases.
 fn scan_vocabulary_requirements_policy(
     source: &str,
     cancellation: Option<&CancellationToken>,
@@ -838,21 +858,19 @@ fn scan_vocabulary_requirements_policy(
     let mut requirements = Vec::new();
     let mut aliases = OrderedSet::new();
     let mut in_block_comment = false;
-    for line in source.lines().skip(2) {
+    for line in physical_lines(source).skip(2) {
         capture_cancelled(cancellation)?;
         let active = !in_block_comment;
-        scan_comment_state(line.as_bytes(), &mut in_block_comment);
-        if active && (line.starts_with("neu ") || line.starts_with("module ")) {
-            return Err(ProjectCaptureError::InvalidHeader);
-        }
-        let Some(requirement) = (if active {
-            line.strip_prefix("use ")
-        } else {
-            None
-        }) else {
+        let code_end = scan_comment_state(line.as_bytes(), &mut in_block_comment);
+        if !active {
             continue;
-        };
-        let mut words = requirement.split_ascii_whitespace();
+        }
+        let mut words = line[..code_end].split_ascii_whitespace();
+        match words.next() {
+            Some("neu" | "module") => return Err(ProjectCaptureError::InvalidHeader),
+            Some("use") => {}
+            _ => continue,
+        }
         let identity = words.next().ok_or(ProjectCaptureError::InvalidHeader)?;
         let as_keyword = words.next().ok_or(ProjectCaptureError::InvalidHeader)?;
         let alias = words.next().ok_or(ProjectCaptureError::InvalidHeader)?;
@@ -890,8 +908,8 @@ fn capture_cancelled(cancellation: Option<&CancellationToken>) -> Result<(), Pro
     }
 }
 
-/// Tracks block-comment boundaries without interpreting quoted source text.
-fn scan_comment_state(line: &[u8], in_block: &mut bool) {
+/// Tracks block-comment boundaries and returns the start of any unquoted line comment.
+fn scan_comment_state(line: &[u8], in_block: &mut bool) -> usize {
     let mut index = 0;
     let mut in_string = false;
     while index < line.len() {
@@ -917,7 +935,7 @@ fn scan_comment_state(line: &[u8], in_block: &mut bool) {
             continue;
         }
         if line[index..].starts_with(b"//") {
-            break;
+            return index;
         }
         if line[index..].starts_with(b"/*") {
             *in_block = true;
@@ -929,6 +947,7 @@ fn scan_comment_state(line: &[u8], in_block: &mut bool) {
             index += 1;
         }
     }
+    line.len()
 }
 
 /// Converts a platform length into a saturating contract value.

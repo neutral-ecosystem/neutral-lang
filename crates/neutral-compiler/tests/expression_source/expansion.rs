@@ -233,6 +233,35 @@ fn matrix_values_follow_original_tuple_order_after_filter_and_exclusion() {
     );
 }
 
+/// Contextual exclusion syntax cannot consume an axis name in the filter expression.
+#[test]
+fn matrix_filters_can_reference_an_axis_named_exclude() {
+    for filter in ["exclude > 1", "(exclude > 1)"] {
+        let source = format!(
+            "template Item(static num value) -> num {{ value }}\nexpand items = Item(value: exclude)\n\nfor (exclude in [1, 2, 3])\n\nwhere {filter}\n\nexclude [{{ exclude: 2 }}]"
+        );
+        let ir = compile(&source).unwrap_or_else(|error| panic!("{filter}: {error:?}"));
+        assert_eq!(ir.declarations.len(), 1);
+        assert_eq!(value(&ir, "items__2"), &number("3"));
+    }
+}
+
+/// An explicitly introduced matrix clause must have its required body.
+#[test]
+fn matrix_clauses_reject_missing_bodies() {
+    for (clause, code) in [
+        ("where", ec::TPL_SYNTAX),
+        ("exclude", ec::TPL_SYNTAX),
+        ("where exclude [{ axis: 1 }]", ec::TPL_SYNTAX),
+        ("where true exclude", ec::EXP_SYNTAX),
+    ] {
+        let source = format!(
+            "template Item(static num value) -> num {{ value }}\nexpand items = Item(value: axis) for (axis in [1]) {clause}"
+        );
+        assert_eq!(compile(&source).unwrap_err().code, code, "{clause}");
+    }
+}
+
 /// Empty and filtered matrices still validate shape, phase and exclusion membership.
 #[test]
 fn matrix_shape_errors_cannot_hide_behind_empty_or_filtered_axes() {

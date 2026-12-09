@@ -901,7 +901,9 @@ impl<'a> State<'a, '_> {
                 let Some(offset) = offset.checked_add(i + 2) else {
                     return Err(error(ec::EXP_LIMIT, Some(root.location)));
                 };
-                let inner = parser::lex(&bytes[i + 2..end], offset, &mut self.budget)?;
+                let mut inner = parser::lex(&bytes[i + 2..end], offset, &mut self.budget)?;
+                // An interpolation contains one expression, so its physical line endings are layout.
+                inner.retain(|token| !token.spelling.starts_with(['\n', '\r']));
                 let expression =
                     self.expression(root, &inner, Some(&T::String), frames, depth + 1)?;
                 grow(&mut items, 1)?;

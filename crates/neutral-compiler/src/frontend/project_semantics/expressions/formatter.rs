@@ -17,7 +17,7 @@
 use crate::{CancellationToken, CapturedExpressionProject};
 use neutral_core::allocation::RetainCapacity;
 
-use super::{ExpressionCompileFailure, compile_expression_project};
+use super::{ExpressionCompileFailure, compile_expression_project, quoted};
 
 /// One canonical indentation level.
 const INDENT: &str = "    ";
@@ -47,6 +47,7 @@ pub fn format_expression_source(
     let formatted = normalize(
         source.bytes(),
         captured.limits().values().output_bytes,
+        captured.expression_limits().syntax_depth,
         cancel,
     )?;
     let replay = captured
@@ -64,6 +65,7 @@ pub fn format_expression_source(
 fn normalize(
     source: &[u8],
     limit: u64,
+    syntax_depth: u64,
     cancel: &CancellationToken,
 ) -> Result<Vec<u8>, ExpressionCompileFailure> {
     let mut output = Vec::new();
@@ -72,6 +74,7 @@ fn normalize(
     let mut pending_space = false;
     let mut pending_newline = false;
     let mut layout_depth = 0usize;
+    let mut step = || check_cancel(cancel);
     while index < bytes.len() {
         match bytes[index] {
             b' ' | b'\t' => {
@@ -89,21 +92,13 @@ fn normalize(
                 let start = index;
                 let line_comment = bytes[index..].starts_with(b"//");
                 if line_comment {
-                    while index < bytes.len() && !matches!(bytes[index], b'\r' | b'\n') {
-                        check_cancel(cancel)?;
-                        index += 1;
-                    }
-                } else if bytes[index] == b'/' && bytes.get(index + 1) == Some(&b'*') {
-                    index += 2;
-                    while index + 1 < bytes.len() && &bytes[index..index + 2] != b"*/" {
-                        check_cancel(cancel)?;
-                        index += 1;
-                    }
-                    index = (index + 2).min(bytes.len());
-                } else if bytes[index] == b'$' && bytes.get(index + 1) == Some(&b'"') {
-                    index = string_end(bytes, index + 1, true, cancel)?;
+                    index = quoted::line_comment_end(bytes, index, &mut step)?;
+                } else if bytes[index..].starts_with(b"/*") {
+                    index = quoted::block_comment_end(bytes, index, &mut step)?;
+                } else if bytes[index..].starts_with(b"$\"") {
+                    index = quoted::string_end(bytes, index + 1, true, syntax_depth, &mut step)?;
                 } else if bytes[index] == b'"' {
-                    index = string_end(bytes, index, false, cancel)?;
+                    index = quoted::string_end(bytes, index, false, syntax_depth, &mut step)?;
                 } else if matches!(bytes[index], b'{' | b'[' | b'}' | b']' | b',') {
                     index += 1;
                 } else {
@@ -245,59 +240,6 @@ fn append(
         .map_err(|_| failure(codes::EXP_LIMIT))?;
     output.extend_from_slice(bytes);
     Ok(())
-}
-
-/// Finds the end of a quoted string, including nested interpolation expressions.
-fn string_end(
-    bytes: &[u8],
-    quote: usize,
-    interpolation: bool,
-    cancel: &CancellationToken,
-) -> Result<usize, ExpressionCompileFailure> {
-    let mut cursor = quote + 1;
-    while cursor < bytes.len() {
-        check_cancel(cancel)?;
-        match bytes[cursor] {
-            b'\\' => cursor = (cursor + 2).min(bytes.len()),
-            b'"' => return Ok(cursor + 1),
-            b'$' if interpolation && bytes.get(cursor + 1) == Some(&b'{') => {
-                cursor = interpolation_end(bytes, cursor + 2, cancel)?.saturating_add(1);
-            }
-            _ => cursor += 1,
-        }
-    }
-    Err(failure(codes::EXP_SYNTAX))
-}
-
-/// Finds the matching closing brace of one nested interpolation expression.
-fn interpolation_end(
-    bytes: &[u8],
-    mut cursor: usize,
-    cancel: &CancellationToken,
-) -> Result<usize, ExpressionCompileFailure> {
-    let mut depth = 1usize;
-    while cursor < bytes.len() {
-        check_cancel(cancel)?;
-        match bytes[cursor] {
-            b'"' => cursor = string_end(bytes, cursor, false, cancel)?,
-            b'$' if bytes.get(cursor + 1) == Some(&b'"') => {
-                cursor = string_end(bytes, cursor + 1, true, cancel)?;
-            }
-            b'{' => {
-                depth += 1;
-                cursor += 1;
-            }
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Ok(cursor);
-                }
-                cursor += 1;
-            }
-            _ => cursor += 1,
-        }
-    }
-    Err(failure(codes::EXP_SYNTAX))
 }
 
 /// Returns the request cancellation failure when the cooperative signal is set.
