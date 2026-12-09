@@ -9,7 +9,7 @@ mod command;
 pub mod constants;
 mod host;
 
-pub use host::{CliFailure, ExitClass, execute};
+pub use host::{CliFailure, ExitClass, execute, execute_os};
 
 #[cfg(test)]
 #[path = "../tests/library/mod.rs"]

@@ -20,7 +20,7 @@ fn package_shell_cli_accepts_help() {
 #[test]
 /// Verifies that the CLI shell rejects a missing command.
 fn package_shell_cli_rejects_empty_arguments() {
-    assert!(parse(Vec::new()).is_err());
+    assert!(parse(Vec::<String>::new()).is_err());
 }
 
 #[test]
@@ -89,7 +89,10 @@ fn unit_cli_parses_complete_compile_policy() {
     };
     assert_eq!(options.kind, CommandKind::Compile);
     assert_eq!(options.input, "source.neu");
-    assert_eq!(options.output.as_deref(), Some("artifact.neuir"));
+    assert_eq!(
+        options.output.as_deref(),
+        Some(std::ffi::OsStr::new("artifact.neuir"))
+    );
     assert!(options.overwrite);
     assert!(options.cancel_before_start);
     assert_eq!(options.limits.source_bytes(), 7);

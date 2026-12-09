@@ -4,6 +4,7 @@
 
 use crate::constants;
 use neutral_core::StructuralLimits;
+use std::ffi::{OsStr, OsString};
 
 /// One supported host operation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -22,7 +23,7 @@ pub enum CommandKind {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct VocabularyOptions {
     /// Explicit bundle input path.
-    pub bundle: Option<String>,
+    pub bundle: Option<OsString>,
     /// Expected logical identity.
     pub identity: Option<String>,
     /// Expected release version.
@@ -74,9 +75,9 @@ pub struct CommandOptions {
     /// Selected host operation.
     pub kind: CommandKind,
     /// Explicit source path or standard-input sentinel.
-    pub input: String,
+    pub input: OsString,
     /// Explicit output path or standard-output sentinel.
-    pub output: Option<String>,
+    pub output: Option<OsString>,
     /// Whether an existing regular output may be atomically replaced.
     pub overwrite: bool,
     /// Whether cancellation is requested before capture starts.
@@ -165,9 +166,11 @@ impl LimitValues {
 }
 
 /// Parses command arguments without performing filesystem or process effects.
-pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<ParseOutcome, String> {
-    let arguments = arguments.into_iter().collect::<Vec<_>>();
-    let Some(first) = arguments.first().map(String::as_str) else {
+pub fn parse(
+    arguments: impl IntoIterator<Item = impl Into<OsString>>,
+) -> Result<ParseOutcome, String> {
+    let arguments: Vec<OsString> = arguments.into_iter().map(Into::into).collect();
+    let Some(first) = arguments.first() else {
         return Err(format!(
             "a command is required; usage: {}",
             constants::USAGE
@@ -189,6 +192,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<ParseOutcome
             ))
         };
     }
+    let first = first.to_str().ok_or("command must be valid UTF-8")?;
     let (kind, usage) = command_kind(first)?;
     if arguments
         .get(1)
@@ -205,7 +209,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<ParseOutcome
     reason = "the closed CLI option table is kept in one auditable match"
 )]
 fn parse_command_arguments(
-    arguments: &[String],
+    arguments: &[OsString],
     kind: CommandKind,
     usage: &'static str,
 ) -> Result<ParseOutcome, String> {
@@ -221,96 +225,100 @@ fn parse_command_arguments(
     let mut index = 1;
     while index < arguments.len() {
         let argument = &arguments[index];
-        match argument.as_str() {
+        let option = argument.to_str().unwrap_or_default();
+        match option {
             constants::OVERWRITE => overwrite = true,
             constants::CANCEL_BEFORE_START => cancel_before_start = true,
             constants::SOURCE_ID => set_once(
                 &mut source_id,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_value(arguments, &mut index, option)?,
+                option,
             )?,
             constants::MODULE_ID => set_once(
                 &mut module_id,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_value(arguments, &mut index, option)?,
+                option,
             )?,
             constants::PROJECT_KEY => set_once(
                 &mut project_key,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_value(arguments, &mut index, option)?,
+                option,
             )?,
             constants::OUTPUT => set_once(
                 &mut output,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_argument(arguments, &mut index, option)?.to_owned(),
+                option,
             )?,
             constants::VOCABULARY_BUNDLE => set_once(
                 &mut vocabulary.bundle,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_argument(arguments, &mut index, option)?.to_owned(),
+                option,
             )?,
             constants::VOCABULARY_IDENTITY => set_once(
                 &mut vocabulary.identity,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_value(arguments, &mut index, option)?,
+                option,
             )?,
             constants::VOCABULARY_VERSION => set_once(
                 &mut vocabulary.version,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_value(arguments, &mut index, option)?,
+                option,
             )?,
             constants::VOCABULARY_ENCODING => set_once(
                 &mut vocabulary.encoding_version,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_value(arguments, &mut index, option)?,
+                option,
             )?,
             constants::VOCABULARY_SCHEMA => set_once(
                 &mut vocabulary.schema_version,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_value(arguments, &mut index, option)?,
+                option,
             )?,
             constants::VOCABULARY_DIGEST => set_once(
                 &mut vocabulary.digest,
-                next_value(arguments, &mut index, argument)?,
-                argument,
+                next_value(arguments, &mut index, option)?,
+                option,
             )?,
             constants::VOCABULARY_FEATURE => vocabulary
                 .features
-                .push(next_value(arguments, &mut index, argument)?),
+                .push(next_value(arguments, &mut index, option)?),
             constants::MAX_SOURCE_BYTES => {
-                limits.source_bytes = parse_u64(arguments, &mut index, argument)?;
+                limits.source_bytes = parse_u64(arguments, &mut index, option)?;
             }
             constants::MAX_DIAGNOSTICS => {
-                limits.diagnostics = parse_u32(arguments, &mut index, argument)?;
+                limits.diagnostics = parse_u32(arguments, &mut index, option)?;
             }
             constants::MAX_STRING_BYTES => {
-                limits.string_bytes = parse_u64(arguments, &mut index, argument)?;
+                limits.string_bytes = parse_u64(arguments, &mut index, option)?;
             }
             constants::MAX_NUMERIC_DIGITS => {
-                limits.numeric_digits = parse_u64(arguments, &mut index, argument)?;
+                limits.numeric_digits = parse_u64(arguments, &mut index, option)?;
             }
             constants::MAX_NUMERIC_SCALE => {
-                limits.numeric_scale = parse_u64(arguments, &mut index, argument)?;
+                limits.numeric_scale = parse_u64(arguments, &mut index, option)?;
             }
             constants::MAX_DECLARATIONS => {
-                limits.declarations = parse_u64(arguments, &mut index, argument)?;
+                limits.declarations = parse_u64(arguments, &mut index, option)?;
             }
             constants::MAX_RECORD_FIELDS => {
-                limits.record_fields = parse_u64(arguments, &mut index, argument)?;
+                limits.record_fields = parse_u64(arguments, &mut index, option)?;
             }
             constants::MAX_NESTING_DEPTH => {
-                limits.nesting_depth = parse_u64(arguments, &mut index, argument)?;
+                limits.nesting_depth = parse_u64(arguments, &mut index, option)?;
             }
             constants::MAX_LIST_ITEMS => {
-                limits.list_items = parse_u64(arguments, &mut index, argument)?;
+                limits.list_items = parse_u64(arguments, &mut index, option)?;
             }
             constants::MAX_TRAVERSAL_NODES => {
-                limits.traversal_nodes = parse_u64(arguments, &mut index, argument)?;
+                limits.traversal_nodes = parse_u64(arguments, &mut index, option)?;
             }
-            value if value.starts_with('-') && value != constants::STANDARD_STREAM => {
+            _ if argument.as_encoded_bytes().starts_with(b"-")
+                && argument != constants::STANDARD_STREAM =>
+            {
+                let value = argument.to_str().unwrap_or("<non-UTF-8>");
                 return Err(format!("unknown option: {value}; usage: {usage}"));
             }
-            value => set_once(&mut input, value.to_owned(), "source")?,
+            _ => set_once(&mut input, argument.clone(), "source")?,
         }
         index += 1;
     }
@@ -340,9 +348,9 @@ fn parse_command_arguments(
 }
 
 /// Prevents two captured inputs from competing for the same standard stream.
-fn validate_standard_inputs(input: &str, vocabulary: &VocabularyOptions) -> Result<(), String> {
+fn validate_standard_inputs(input: &OsStr, vocabulary: &VocabularyOptions) -> Result<(), String> {
     if input == constants::STANDARD_STREAM
-        && vocabulary.bundle.as_deref() == Some(constants::STANDARD_STREAM)
+        && vocabulary.bundle.as_deref() == Some(OsStr::new(constants::STANDARD_STREAM))
     {
         Err("source and vocabulary bundle cannot both use standard input".to_owned())
     } else {
@@ -370,7 +378,7 @@ fn command_kind(value: &str) -> Result<(CommandKind, &'static str), String> {
 /// Validates command-specific destination and replacement policy.
 fn validate_output_policy(
     kind: CommandKind,
-    output: Option<&str>,
+    output: Option<&OsStr>,
     overwrite: bool,
     usage: &str,
 ) -> Result<(), String> {
@@ -382,7 +390,7 @@ fn validate_output_policy(
             Err(format!("command produces no output; usage: {usage}"))
         }
         CommandKind::Compile | CommandKind::Format
-            if output == Some(constants::STANDARD_STREAM) && overwrite =>
+            if output == Some(OsStr::new(constants::STANDARD_STREAM)) && overwrite =>
         {
             Err(format!(
                 "overwrite is invalid for standard output; usage: {usage}"
@@ -414,18 +422,30 @@ fn validate_project_policy(
     Ok(())
 }
 
-/// Returns one required option value and advances the parser cursor.
-fn next_value(arguments: &[String], index: &mut usize, option: &str) -> Result<String, String> {
+/// Borrows a required native argument value and advances the parser cursor.
+fn next_argument<'a>(
+    arguments: &'a [OsString],
+    index: &mut usize,
+    option: &str,
+) -> Result<&'a OsStr, String> {
     *index += 1;
     arguments
         .get(*index)
         .filter(|value| !value.is_empty())
-        .cloned()
+        .map(OsString::as_os_str)
         .ok_or_else(|| format!("{option} requires a value"))
 }
 
-/// Sets one non-repeatable string argument exactly once.
-fn set_once(target: &mut Option<String>, value: String, option: &str) -> Result<(), String> {
+/// Returns a required UTF-8 option value for language metadata or a numeric limit.
+fn next_value(arguments: &[OsString], index: &mut usize, option: &str) -> Result<String, String> {
+    next_argument(arguments, index, option)?
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{option} requires valid UTF-8"))
+}
+
+/// Sets one non-repeatable argument exactly once.
+fn set_once<T>(target: &mut Option<T>, value: T, option: &str) -> Result<(), String> {
     if target.replace(value).is_some() {
         Err(format!("{option} may be supplied only once"))
     } else {
@@ -434,7 +454,7 @@ fn set_once(target: &mut Option<String>, value: String, option: &str) -> Result<
 }
 
 /// Parses one required positive unsigned 64-bit option value.
-fn parse_u64(arguments: &[String], index: &mut usize, option: &str) -> Result<u64, String> {
+fn parse_u64(arguments: &[OsString], index: &mut usize, option: &str) -> Result<u64, String> {
     next_value(arguments, index, option)?
         .parse::<u64>()
         .ok()
@@ -443,7 +463,7 @@ fn parse_u64(arguments: &[String], index: &mut usize, option: &str) -> Result<u6
 }
 
 /// Parses one required positive unsigned 32-bit option value.
-fn parse_u32(arguments: &[String], index: &mut usize, option: &str) -> Result<u32, String> {
+fn parse_u32(arguments: &[OsString], index: &mut usize, option: &str) -> Result<u32, String> {
     next_value(arguments, index, option)?
         .parse::<u32>()
         .ok()

@@ -142,7 +142,7 @@ fn system_cli_captures_an_explicit_current_project_request() {
         "source:cli-project",
         constants::MODULE_ID,
         "cli::project",
-        source.to_str().expect("test path must be UTF-8"),
+        root.join("missing.neu").to_str().unwrap(),
     ]);
     assert_eq!(
         cancelled.status.code(),
@@ -319,6 +319,66 @@ fn system_cli_compile_supports_explicit_standard_streams() {
     )
     .expect("stdout must contain only the encoded artifact");
     assert_eq!(decoded.ir().modules[0].identity.module_name(), "cli_system");
+}
+
+#[cfg(unix)]
+#[test]
+/// Compiles valid source and publishes its artifact through exact native filenames.
+fn system_cli_compile_preserves_non_utf8_paths() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt as _};
+
+    let root = TestRoot::new("native-paths");
+    let source = root.path().join(OsStr::from_bytes(b"source-\xff.neu"));
+    let artifact = root.path().join(OsStr::from_bytes(b"artifact-\xff.nir"));
+    fs::write(&source, MINIMAL_SOURCE).unwrap();
+
+    let output = cli()
+        .args([constants::COMPILE, constants::OUTPUT])
+        .arg(&artifact)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let decoded = neutral_encoding::decode_expression_project(
+        &fs::read(&artifact).unwrap(),
+        DecodeLimits::hard(),
+        semantic_limits(),
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert_eq!(decoded.ir().modules[0].identity.module_name(), "cli_system");
+}
+
+#[test]
+/// Verifies cancellation exits while the caller still owns the open stdin pipe.
+fn system_cli_cancellation_does_not_read_stdin() {
+    use std::time::{Duration, Instant};
+
+    let mut child = cli()
+        .args([
+            constants::VALIDATE,
+            constants::CANCEL_BEFORE_START,
+            constants::STANDARD_STREAM,
+        ])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            child.wait().unwrap();
+            panic!("cancelled CLI did not exit while stdin was open");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(i32::from(constants::EXIT_CANCELLED))
+    );
+    assert_eq!(stderr(&output), "FAIL NEU-CAP-013\n");
 }
 
 #[test]

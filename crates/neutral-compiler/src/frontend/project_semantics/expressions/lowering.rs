@@ -274,14 +274,12 @@ impl State<'_, '_> {
                     Some(body),
                 )
             } else {
-                let Some(definition) = self
-                    .resolver
-                    .definitions
-                    .iter()
-                    .find(|d| d.owner == root.owner)
-                else {
-                    return Err(error(ec::EXP_NAME, Some(root.location)));
-                };
+                // The validated source scope keeps definitions sorted by owner.
+                let definitions = &self.resolver.definitions;
+                let index = definitions
+                    .binary_search_by(|definition| definition.owner.cmp(&root.owner))
+                    .map_err(|_| error(ec::EXP_NAME, Some(root.location)))?;
+                let definition = &definitions[index];
                 (
                     S::Definition(self.budget.copy_definition(
                         &definition.definition.body,

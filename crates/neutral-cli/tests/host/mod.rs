@@ -277,7 +277,7 @@ fn host_input_helpers_enforce_declared_bounds() {
     assert_eq!(missing.class(), ExitClass::Internal);
     let fixture = TestDirectory::new().unwrap();
     let missing_input =
-        super::read_selected_input(&fixture.path().join("missing-input").to_string_lossy(), 16)
+        super::read_selected_input(fixture.path().join("missing-input").as_os_str(), 16)
             .expect_err("a missing selected file must fail");
     assert_eq!(missing_input.class(), ExitClass::Input);
 }

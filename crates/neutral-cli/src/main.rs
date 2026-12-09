@@ -8,7 +8,7 @@
 
 /// Starts the host-facing Neutral command-line shell.
 fn main() {
-    if let Err(failure) = neutral_cli::execute(std::env::args().skip(1)) {
+    if let Err(failure) = neutral_cli::execute_os(std::env::args_os().skip(1)) {
         for message in failure.messages() {
             eprintln!("{} {message}", neutral_cli::constants::ERROR);
         }

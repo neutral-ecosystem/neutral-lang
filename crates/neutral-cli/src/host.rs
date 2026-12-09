@@ -9,15 +9,16 @@ use crate::{
 use neutral_compiler::{
     CapturedExpressionProject, CapturedExpressionProjectRequest, CapturedProjectRequest,
     CapturedSourceInput, CapturedVocabularyInput, ExpressionCaptureFailure,
-    ExpressionCompileFailure, ProjectCaptureControls, ProjectCaptureLimitValues,
-    ProjectCaptureLimits, capture_expression_project, compile_expression_project,
-    format_expression_source, source_module_name,
+    ExpressionCompileFailure, ProjectCaptureControls, ProjectCaptureError,
+    ProjectCaptureLimitValues, ProjectCaptureLimits, capture_expression_project,
+    compile_expression_project, format_expression_source, source_module_name,
 };
 use neutral_core::{CancellationToken, VocabularyContentDigest, profile::LanguageProfile};
 use neutral_encoding::encode_expression_project;
 use neutral_reader::{SemanticLimits, ValidatedExpressionProject};
 use neutral_vocabulary::{VocabularyLimits, VocabularyLock, composition::CompositionLimits};
 use std::{
+    ffi::{OsStr, OsString},
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
@@ -98,6 +99,14 @@ impl CliFailure {
 /// or validation fails, output cannot be committed, work is cancelled, or an
 /// internal invariant is violated.
 pub fn execute(arguments: impl IntoIterator<Item = String>) -> Result<(), CliFailure> {
+    execute_os(arguments.into_iter().map(OsString::from))
+}
+
+/// Parses and executes native process arguments, preserving exact filesystem paths.
+///
+/// # Errors
+/// Returns the same categorized failures as [`execute`]. Text options require UTF-8.
+pub fn execute_os(arguments: impl IntoIterator<Item = OsString>) -> Result<(), CliFailure> {
     match parse(arguments).map_err(|message| CliFailure::one(ExitClass::Usage, message))? {
         ParseOutcome::Help(usage) => {
             eprintln!("Usage: {usage}");
@@ -229,11 +238,14 @@ fn format_command(
 
 /// Builds one captured-input request from explicit source, limits, and vocabulary facts.
 fn request_from_options(options: &CommandOptions) -> Result<CapturedExpressionProject, CliFailure> {
+    if options.cancel_before_start {
+        return Err(CliFailure::one(
+            ExitClass::Cancelled,
+            ProjectCaptureError::Cancelled.code(),
+        ));
+    }
     let source = read_selected_input(&options.input, options.limits.source_bytes())?;
     let cancellation = CancellationToken::new();
-    if options.cancel_before_start {
-        cancellation.cancel();
-    }
     let module = source_module_name(&source, project_limits(options), &cancellation)
         .map_err(|error| capture_failure(&error))?;
     if options
@@ -290,7 +302,10 @@ fn project_vocabulary(
     if options.is_empty() {
         return Ok(None);
     }
-    let bundle_path = required_option(options.bundle.as_ref())?;
+    let bundle_path = options
+        .bundle
+        .as_deref()
+        .ok_or_else(|| CliFailure::one(ExitClass::Internal, "missing-validated-option"))?;
     let bytes = read_selected_input(bundle_path, byte_limit)?;
     let digest = VocabularyContentDigest::parse_text(required_option(options.digest.as_ref())?)
         .map_err(|_| CliFailure::one(ExitClass::Usage, "invalid-vocabulary-digest"))?;
@@ -314,7 +329,7 @@ fn required_option(value: Option<&String>) -> Result<&str, CliFailure> {
 }
 
 /// Reads a file or standard input without exceeding the selected byte ceiling.
-fn read_selected_input(selection: &str, byte_limit: u64) -> Result<Vec<u8>, CliFailure> {
+fn read_selected_input(selection: &OsStr, byte_limit: u64) -> Result<Vec<u8>, CliFailure> {
     let reader: Box<dyn Read> = if selection == constants::STANDARD_STREAM {
         Box::new(io::stdin())
     } else {
