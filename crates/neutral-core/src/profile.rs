@@ -61,9 +61,12 @@ impl LanguageProfile {
     /// caller owns header decoding and the resulting source diagnostic.
     #[must_use]
     pub const fn from_source_version(value: &str) -> Option<Self> {
+        // Select the current profile only when the supplied header has the exact frozen spelling.
         if const_str_eq(value, V1_SOURCE_PROFILE) {
+            // Return the sole recognized source-language variant for this spelling.
             Some(Self::V1_0)
         } else {
+            // Leave unsupported spellings unresolved so the caller can report a header diagnostic.
             None
         }
     }
@@ -159,17 +162,25 @@ impl LanguageProfileDescriptor {
 
 /// Implemented foundational data capabilities; exact expression features are separately versioned.
 const CURRENT_CAPABILITIES: &[LanguageCapability] = &[
+    // Advertise the foundational single-unit source contract.
     LanguageCapability::SingleSourceUnit,
+    // Advertise immutable typed data as a foundational capability.
     LanguageCapability::ImmutableData,
+    // Advertise source-owned nominal record declarations and contextual values.
     LanguageCapability::NominalRecords,
+    // Advertise typed references that identify a binding.
     LanguageCapability::IdentityReferences,
+    // Advertise use of explicit captured vocabulary data.
     LanguageCapability::CapturedVocabulary,
 ];
 
 /// Complete deterministic profile catalogue for public discovery.
 const LANGUAGE_PROFILES: &[LanguageProfileDescriptor] = &[LanguageProfileDescriptor {
+    // Key the discovery record by the recognized source version.
     profile: LanguageProfile::V1_0,
+    // Publish availability separately from recognition and capability reporting.
     availability: ProfileAvailability::Available,
+    // Borrow the stable foundational capability list.
     capabilities: CURRENT_CAPABILITIES,
 }];
 
@@ -194,18 +205,25 @@ pub const fn language_profile(profile: LanguageProfile) -> &'static LanguageProf
 /// Byte equality is intentional: no trimming, Unicode normalization or numeric
 /// version parsing may turn a different source spelling into an accepted profile.
 const fn const_str_eq(left: &str, right: &str) -> bool {
+    // Compare the exact encoded bytes of the requested spelling.
     let left = left.as_bytes();
+    // Use the same byte representation for the expected spelling.
     let right = right.as_bytes();
     // Index only after equal lengths are established, keeping const evaluation bounds-safe.
     if left.len() != right.len() {
         return false;
     }
+    // Begin at the first byte after proving the two lengths are equal.
     let mut index = 0;
+    // Visit matching positions using indexing supported by constant evaluation.
     while index < left.len() {
+        // End the comparison at the first byte mismatch.
         if left[index] != right[index] {
             return false;
         }
+        // Advance after confirming that the current pair matches.
         index += 1;
     }
+    // Report equality once every byte and the total lengths match.
     true
 }

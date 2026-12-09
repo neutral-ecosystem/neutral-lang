@@ -34,6 +34,7 @@ impl<K, V> Default for OrderedMap<K, V> {
     /// Starts empty without allocating storage.
     fn default() -> Self {
         Self {
+            // Start with an empty backing vector whose key order is already valid.
             entries: Vec::new(),
         }
     }
@@ -61,6 +62,7 @@ impl<K: Ord, V> OrderedMap<K, V> {
     where
         K: Borrow<Q>,
     {
+        // Compare borrowed keys in the sorted vector and retain the insertion index on a miss.
         self.entries
             .binary_search_by(|(existing, _)| existing.borrow().cmp(key))
     }
@@ -69,6 +71,7 @@ impl<K: Ord, V> OrderedMap<K, V> {
     where
         K: Borrow<Q>,
     {
+        // Borrow only the value when binary search locates the key.
         self.position(key).ok().map(|index| &self.entries[index].1)
     }
     /// Returns mutable request-local value access without growing storage.
@@ -76,6 +79,7 @@ impl<K: Ord, V> OrderedMap<K, V> {
     where
         K: Borrow<Q>,
     {
+        // Keep the key and its position fixed while granting mutable access to the value.
         self.position(key)
             .ok()
             .map(|index| &mut self.entries[index].1)
@@ -92,13 +96,18 @@ impl<K: Ord, V> OrderedMap<K, V> {
     /// # Errors
     /// Returns allocation failure without changing the index when growth cannot be reserved.
     pub fn insert(&mut self, key: K, value: V) -> Result<Option<V>, E> {
+        // Use one binary search to distinguish replacement from an insertion that may need
+        // capacity.
         match self.position(&key) {
             // Preserve the stored key: replacement changes only its associated value.
             Ok(index) => Ok(Some(std::mem::replace(&mut self.entries[index].1, value))),
             Err(index) => {
                 // Reserve before shifting: a failed reservation leaves membership and values intact.
                 self.entries.try_retain(1)?;
+                // Shift the sorted suffix into the available capacity and install the new key and
+                // value.
                 self.entries.insert(index, (key, value));
+                // Signal that insertion added a key without replacing a value.
                 Ok(None)
             }
         }
@@ -111,13 +120,20 @@ impl<K: Ord, V> OrderedMap<K, V> {
     /// # Errors
     /// Returns allocation failure before changing entry membership.
     pub fn entry(&mut self, key: K) -> Result<Entry<'_, K, V>, E> {
+        // Check the key once so the entry handle can reuse its position.
         let position = self.position(&key);
+        // Reserve an additional slot only when the key is vacant.
         if position.is_err() {
             self.entries.try_retain(1)?;
         }
+        // Return the exclusive map borrow with the original key and the established position.
         Ok(Entry {
+            // Hold the mutable borrow so intervening insertions cannot invalidate the stored
+            // position.
             map: self,
+            // Keep ownership of the key until the entry is installed or dropped.
             key,
+            // Retain the occupied index or the insertion point in the sorted vector.
             position,
         })
     }
@@ -127,6 +143,7 @@ impl<K: Ord, V> OrderedMap<K, V> {
     where
         K: Borrow<Q>,
     {
+        // Remove only an exact match and return its value after the sorted suffix shifts.
         self.position(key)
             .ok()
             .map(|index| self.entries.remove(index).1)
@@ -134,6 +151,7 @@ impl<K: Ord, V> OrderedMap<K, V> {
     /// Enumerates keys and values in canonical order without copying them.
     #[must_use = "iterators do nothing unless consumed"]
     pub fn iter(&self) -> impl DoubleEndedIterator<Item = (&K, &V)> {
+        // Project each borrowed pair without exposing the backing tuple as a mutable entry.
         self.entries.iter().map(|(k, v)| (k, v))
     }
     /// Enumerates canonical borrowed keys without allocating.
@@ -168,6 +186,7 @@ impl<K: Ord + Borrow<Q>, Q: Ord + ?Sized, V> std::ops::Index<&Q> for OrderedMap<
     /// # Panics
     /// Panics if the caller has not established that the key is present.
     fn index(&self, key: &Q) -> &V {
+        // Treat an absent key as a caller invariant failure for indexing syntax.
         self.get(key).expect("established ordered index key")
     }
 }
@@ -202,13 +221,17 @@ impl<'a, K, V> Entry<'a, K, V> {
     /// An occupied slot keeps its current value and drops the supplied value.
     /// Arguments are evaluated before this method runs, even for occupied slots.
     pub fn or_insert(self, value: V) -> &'a mut V {
+        // Reuse the position established when the entry was reserved.
         let index = match self.position {
+            // Keep the existing value and let the supplied value drop.
             Ok(index) => index,
             Err(index) => {
+                // Install the new entry with capacity reserved while obtaining the handle.
                 self.map.entries.insert(index, (self.key, value));
                 index
             }
         };
+        // Give the caller mutable access to the value at the final position.
         &mut self.map.entries[index].1
     }
 }
@@ -216,6 +239,7 @@ impl<'a, K, V: Default> Entry<'a, K, V> {
     /// Installs an empty default; callers must use a nonallocating `Default` implementation.
     /// The default is constructed even when the key already exists.
     pub fn or_default(self) -> &'a mut V {
+        // Construct the empty default before delegating the occupied or vacant decision.
         self.or_insert(V::default())
     }
 }
@@ -226,6 +250,7 @@ pub struct OrderedSet<K>(OrderedMap<K, ()>);
 impl<K> Default for OrderedSet<K> {
     /// Starts empty without allocating.
     fn default() -> Self {
+        // Use an empty map with unit values as the set’s backing storage.
         Self(OrderedMap::default())
     }
 }
@@ -250,6 +275,7 @@ impl<K: Ord> OrderedSet<K> {
     /// # Errors
     /// Returns allocation failure without adding a key.
     pub fn insert(&mut self, key: K) -> Result<bool, E> {
+        // Convert map replacement into a Boolean that reports whether membership was added.
         self.0.insert(key, ()).map(|old| old.is_none())
     }
     /// Checks borrowed exact membership without allocating.
@@ -264,6 +290,7 @@ impl<K: Ord> OrderedSet<K> {
     where
         K: Borrow<Q>,
     {
+        // Report successful removal by checking for the stored unit value.
         self.0.remove(key).is_some()
     }
     /// Borrows all keys in canonical order without allocating.
@@ -277,6 +304,7 @@ impl<K> IntoIterator for OrderedSet<K> {
     type IntoIter = std::iter::Map<std::vec::IntoIter<(K, ())>, fn((K, ())) -> K>;
     /// Moves keys out in canonical order without allocating.
     fn into_iter(self) -> Self::IntoIter {
+        // Move keys out and discard their unit values without collecting a new vector.
         self.0.entries.into_iter().map(|(k, ())| k)
     }
 }
@@ -285,6 +313,7 @@ impl<'a, K> IntoIterator for &'a OrderedSet<K> {
     type IntoIter = std::iter::Map<std::slice::Iter<'a, (K, ())>, fn(&'a (K, ())) -> &'a K>;
     /// Borrows keys in canonical order without allocating.
     fn into_iter(self) -> Self::IntoIter {
+        // Borrow each key and omit the map’s unit value from iteration.
         self.0.entries.iter().map(|(k, ())| k)
     }
 }

@@ -29,6 +29,7 @@ impl CancellationToken {
     /// Creates a cancellation signal that is initially clear.
     #[must_use]
     pub fn new() -> Self {
+        // Create a new shared atomic flag in its default clear state.
         Self::default()
     }
 
@@ -38,6 +39,7 @@ impl CancellationToken {
     /// must still explicitly poll and must not infer successful work from a token.
     /// Repeated requests are harmless; there is no acknowledgement or reset state.
     pub fn cancel(&self) {
+        // Publish the one-way state change to holders that poll the shared token.
         self.0.store(true, Ordering::Release);
     }
 
@@ -47,6 +49,7 @@ impl CancellationToken {
     /// token; observing `false` does not reserve permission to publish later.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
+        // Read the shared flag using the acquire half of its release/acquire ordering.
         self.0.load(Ordering::Acquire)
     }
 }

@@ -57,20 +57,31 @@ impl StructuralLimits {
     ///
     /// Returns [`CoreError::ZeroLimit`] when a required bound is zero.
     pub const fn new(source_bytes: u64, diagnostics: u32) -> Result<Self, CoreError> {
+        // Check both explicit ceilings before using source bytes to seed independent bounds.
         if source_bytes == 0 || diagnostics == 0 {
             return Err(CoreError::ZeroLimit);
         }
         // Seed independent fields without inventing cross-dimensional ratios or hidden defaults.
         Ok(Self {
+            // Retain the caller’s maximum for the captured source bytes.
             source_bytes,
+            // Retain the separate limit on accumulated diagnostics.
             diagnostics,
+            // Initialize the decoded UTF-8 ceiling from the source-byte ceiling.
             string_bytes: source_bytes,
+            // Seed the exact-number digit ceiling before any caller override.
             numeric_digits: source_bytes,
+            // Seed the absolute decimal scale ceiling independently of the digit count field.
             numeric_scale: source_bytes,
+            // Initialize the per-source root declaration ceiling.
             declarations: source_bytes,
+            // Initialize the field ceiling for an individual record.
             record_fields: source_bytes,
+            // Initialize the recursive contextual value depth ceiling.
             nesting_depth: source_bytes,
+            // Initialize the per-list element ceiling.
             list_items: source_bytes,
+            // Initialize the aggregate recursive traversal ceiling.
             traversal_nodes: source_bytes,
         })
     }
@@ -81,9 +92,12 @@ impl StructuralLimits {
     ///
     /// Returns [`CoreError::ZeroLimit`] when `string_bytes` is zero.
     pub const fn with_string_bytes(mut self, string_bytes: u64) -> Result<Self, CoreError> {
+        // Require a positive replacement before changing the limit.
         if string_bytes == 0 {
             return Err(CoreError::ZeroLimit);
         }
+        // Update the maximum decoded UTF-8 byte count for one string while preserving the other
+        // ceilings.
         self.string_bytes = string_bytes;
         Ok(self)
     }
@@ -94,9 +108,12 @@ impl StructuralLimits {
     ///
     /// Returns [`CoreError::ZeroLimit`] when `numeric_digits` is zero.
     pub const fn with_numeric_digits(mut self, numeric_digits: u64) -> Result<Self, CoreError> {
+        // Require a positive replacement before changing the limit.
         if numeric_digits == 0 {
             return Err(CoreError::ZeroLimit);
         }
+        // Update the maximum significant digits of an exact number while preserving the other
+        // ceilings.
         self.numeric_digits = numeric_digits;
         Ok(self)
     }
@@ -107,9 +124,12 @@ impl StructuralLimits {
     ///
     /// Returns [`CoreError::ZeroLimit`] when `numeric_scale` is zero.
     pub const fn with_numeric_scale(mut self, numeric_scale: u64) -> Result<Self, CoreError> {
+        // Require a positive replacement before changing the limit.
         if numeric_scale == 0 {
             return Err(CoreError::ZeroLimit);
         }
+        // Update the maximum absolute scale of an exact number while preserving the other
+        // ceilings.
         self.numeric_scale = numeric_scale;
         Ok(self)
     }
@@ -120,9 +140,12 @@ impl StructuralLimits {
     ///
     /// Returns [`CoreError::ZeroLimit`] when `declarations` is zero.
     pub const fn with_declarations(mut self, declarations: u64) -> Result<Self, CoreError> {
+        // Require a positive replacement before changing the limit.
         if declarations == 0 {
             return Err(CoreError::ZeroLimit);
         }
+        // Update the number of root declarations allowed in one source unit while preserving the
+        // other ceilings.
         self.declarations = declarations;
         Ok(self)
     }
@@ -133,9 +156,11 @@ impl StructuralLimits {
     ///
     /// Returns [`CoreError::ZeroLimit`] when `record_fields` is zero.
     pub const fn with_record_fields(mut self, record_fields: u64) -> Result<Self, CoreError> {
+        // Require a positive replacement before changing the limit.
         if record_fields == 0 {
             return Err(CoreError::ZeroLimit);
         }
+        // Update the number of fields allowed in one record while preserving the other ceilings.
         self.record_fields = record_fields;
         Ok(self)
     }
@@ -146,9 +171,11 @@ impl StructuralLimits {
     ///
     /// Returns [`CoreError::ZeroLimit`] when `nesting_depth` is zero.
     pub const fn with_nesting_depth(mut self, nesting_depth: u64) -> Result<Self, CoreError> {
+        // Require a positive replacement before changing the limit.
         if nesting_depth == 0 {
             return Err(CoreError::ZeroLimit);
         }
+        // Update the allowed contextual record nesting depth while preserving the other ceilings.
         self.nesting_depth = nesting_depth;
         Ok(self)
     }
@@ -159,9 +186,12 @@ impl StructuralLimits {
     ///
     /// Returns [`CoreError::ZeroLimit`] when `list_items` is zero.
     pub const fn with_list_items(mut self, list_items: u64) -> Result<Self, CoreError> {
+        // Require a positive replacement before changing the limit.
         if list_items == 0 {
             return Err(CoreError::ZeroLimit);
         }
+        // Update the number of items allowed in one list value while preserving the other
+        // ceilings.
         self.list_items = list_items;
         Ok(self)
     }
@@ -172,9 +202,12 @@ impl StructuralLimits {
     ///
     /// Returns [`CoreError::ZeroLimit`] when `traversal_nodes` is zero.
     pub const fn with_traversal_nodes(mut self, traversal_nodes: u64) -> Result<Self, CoreError> {
+        // Require a positive replacement before changing the limit.
         if traversal_nodes == 0 {
             return Err(CoreError::ZeroLimit);
         }
+        // Update the aggregate limit on recursively parsed value nodes while preserving the other
+        // ceilings.
         self.traversal_nodes = traversal_nodes;
         Ok(self)
     }

@@ -28,6 +28,7 @@ pub struct AllocationError;
 /// Returns an injected failure in instrumented tests; production builds always continue.
 pub fn checkpoint() -> Result<(), AllocationError> {
     #[cfg(feature = "allocation-testing")]
+    // Let the active test scope observe the reservation before the caller requests storage.
     testing::checkpoint()?;
     Ok(())
 }
@@ -53,11 +54,13 @@ impl<T> RetainCapacity for Vec<T> {
     /// Checks the local policy before forwarding to the vector's fallible reservation.
     fn try_retain(&mut self, additional: usize) -> Result<(), AllocationError> {
         checkpoint()?;
+        // Reserve additional elements relative to the vector’s current length.
         self.try_reserve(additional).map_err(|_| AllocationError)
     }
     /// Checks the local policy before forwarding to the vector's exact reservation.
     fn try_retain_exact(&mut self, additional: usize) -> Result<(), AllocationError> {
         checkpoint()?;
+        // Request the minimum additional element capacity without the vector’s usual growth margin.
         self.try_reserve_exact(additional)
             .map_err(|_| AllocationError)
     }
@@ -67,11 +70,13 @@ impl RetainCapacity for String {
     /// Checks the local policy before forwarding to fallible UTF-8 byte retention.
     fn try_retain(&mut self, additional: usize) -> Result<(), AllocationError> {
         checkpoint()?;
+        // Reserve additional UTF-8 bytes relative to the string’s current length.
         self.try_reserve(additional).map_err(|_| AllocationError)
     }
     /// Checks the local policy before forwarding to exact fallible UTF-8 byte retention.
     fn try_retain_exact(&mut self, additional: usize) -> Result<(), AllocationError> {
         checkpoint()?;
+        // Request the needed bytes without adding a separate speculative growth margin.
         self.try_reserve_exact(additional)
             .map_err(|_| AllocationError)
     }
@@ -100,6 +105,7 @@ impl<T> Shared<T> {
     pub fn try_new(value: T) -> Result<Self, AllocationError> {
         // The checkpoint precedes ownership publication; failure drops the supplied value.
         checkpoint()?;
+        // Allocate the shared value and reference count together, then wrap the successful owner.
         triomphe::Arc::try_new(value)
             .map(Self)
             .map_err(|_| AllocationError)
@@ -108,6 +114,7 @@ impl<T> Shared<T> {
 impl<T> Clone for Shared<T> {
     /// Shares immutable ownership without allocating another value or header.
     fn clone(&self) -> Self {
+        // Retain the existing allocation through the backing owner’s reference count.
         Self(self.0.clone())
     }
 }
@@ -133,6 +140,7 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Shared<T> {
 impl<T: PartialEq> PartialEq for Shared<T> {
     /// Compares retained meaning rather than allocator identity.
     fn eq(&self, other: &Self) -> bool {
+        // Dereference both owners so equality uses the stored values.
         **self == **other
     }
 }
@@ -155,7 +163,9 @@ pub trait TryClone: Sized {
 /// # Errors
 /// Returns [`AllocationError`] when capacity or allocator limits prevent the copy.
 pub fn text(value: &str) -> Result<String, AllocationError> {
+    // Start with an empty owned UTF-8 buffer.
     let mut result = String::new();
+    // Reserve one byte of capacity for each input UTF-8 byte before copying.
     result
         .try_retain_exact(value.len())
         .map_err(|_| AllocationError)?;
@@ -173,6 +183,7 @@ pub fn text(value: &str) -> Result<String, AllocationError> {
 /// Returns [`AllocationError`] when the box allocation fails.
 pub fn boxed<T>(value: T) -> Result<Box<T>, AllocationError> {
     checkpoint()?;
+    // Transfer ownership to the fallible box operation, which drops the input if allocation fails.
     trybox::or_drop(value).map_err(|_| AllocationError)
 }
 
@@ -206,12 +217,15 @@ impl<T: TryClone> TryClone for Vec<T> {
 /// # Errors
 /// Returns [`AllocationError`] when any outer reservation or child copy fails.
 pub fn copy_slice<T: TryClone>(values: &[T]) -> Result<Vec<T>, AllocationError> {
+    // Start an empty vector before reserving capacity for the entire input slice.
     let mut result = Vec::new();
+    // Reserve all outer element slots before any child clone is attempted.
     result
         .try_retain_exact(values.len())
         .map_err(|_| AllocationError)?;
     // Keep the copied prefix local: a failed child drops it instead of exposing a partial copy.
     for value in values {
+        // Complete the fallible child clone before adding that child to the reserved vector.
         result.push(value.try_clone()?);
     }
     Ok(result)
@@ -219,18 +233,21 @@ pub fn copy_slice<T: TryClone>(values: &[T]) -> Result<Vec<T>, AllocationError> 
 impl<T: TryClone> TryClone for Box<T> {
     /// Copies the child and reserves its box, propagating either allocation failure.
     fn try_clone(&self) -> Result<Self, AllocationError> {
+        // Finish copying the child before allocating its new box.
         boxed((**self).try_clone()?)
     }
 }
 impl<T: TryClone> TryClone for Option<T> {
     /// Preserves absence without allocating and copies present values fallibly.
     fn try_clone(&self) -> Result<Self, AllocationError> {
+        // Move a child allocation error outside the option so it propagates to the caller.
         self.as_ref().map(TryClone::try_clone).transpose()
     }
 }
 impl<A: TryClone, B: TryClone> TryClone for (A, B) {
     /// Copies both tuple fields without exposing an incomplete tuple.
     fn try_clone(&self) -> Result<Self, AllocationError> {
+        // Copy fields in tuple order and drop the first copy if the second field fails.
         Ok((self.0.try_clone()?, self.1.try_clone()?))
     }
 }
@@ -238,8 +255,11 @@ impl<A: TryClone, B: TryClone, C: TryClone> TryClone for (A, B, C) {
     /// Copies a complete nominal key fallibly, dropping any successful prefix on failure.
     fn try_clone(&self) -> Result<Self, AllocationError> {
         Ok((
+            // Copy the first component before proceeding to the rest of the tuple.
             self.0.try_clone()?,
+            // Copy the second component after the first succeeds.
             self.1.try_clone()?,
+            // Finish the tuple only after all three copies succeed.
             self.2.try_clone()?,
         ))
     }
@@ -247,6 +267,7 @@ impl<A: TryClone, B: TryClone, C: TryClone> TryClone for (A, B, C) {
 impl TryClone for std::convert::Infallible {
     /// Eliminates the uninhabited closed-reference representation.
     fn try_clone(&self) -> Result<Self, AllocationError> {
+        // An empty match is exhaustive because an `Infallible` value cannot exist.
         match *self {}
     }
 }

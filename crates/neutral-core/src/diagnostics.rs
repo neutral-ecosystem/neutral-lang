@@ -34,7 +34,9 @@ impl DiagnosticCode {
     /// Conversion to owned text happens before validation and is not a fallible
     /// allocation API; bounded callers should prepare the owned value first.
     pub fn new(value: impl Into<String>) -> Result<Self, CoreError> {
+        // Acquire the owned code before validating its text contract.
         let value = value.into();
+        // Reject an empty or non-ASCII diagnostic identifier before construction.
         if value.is_empty() || !value.is_ascii() {
             return Err(CoreError::InvalidDiagnosticCode);
         }
@@ -106,11 +108,17 @@ impl Ord for Diagnostic {
         // SourceLocation compares digest then span; host filenames never enter this order.
         self.primary
             .cmp(&other.primary)
+            // For equal primary locations, sort by the stable diagnostic identifier.
             .then_with(|| self.code.cmp(&other.code))
+            // Use the canonical related locations to distinguish otherwise matching diagnostics.
             .then_with(|| self.related.cmp(&other.related))
+            // Compare the safe stored parameters independently of rendered message text.
             .then_with(|| self.parameters.cmp(&other.parameters))
+            // Distinguish diagnostics owned by different validation layers.
             .then_with(|| self.layer.cmp(&other.layer))
+            // Keep notes and errors distinct in the total order.
             .then_with(|| self.severity.cmp(&other.severity))
+            // Include the truncation flag so the ordering agrees with equality.
             .then_with(|| self.truncated.cmp(&other.truncated))
     }
 }
@@ -144,6 +152,7 @@ impl Diagnostic {
             layer,
             severity,
             primary,
+            // Start without related locations until the caller explicitly attaches them.
             related: Vec::new(),
             parameters,
             truncated,
@@ -160,7 +169,9 @@ impl Diagnostic {
     pub fn with_related(mut self, mut related: Vec<SourceLocation>) -> Self {
         // Canonicalize at attachment, so equality and ordering do not depend on producer traversal.
         related.sort();
+        // Remove exact duplicate locations after sorting makes them adjacent.
         related.dedup();
+        // Publish the normalized replacement on the returned diagnostic.
         self.related = related;
         self
     }

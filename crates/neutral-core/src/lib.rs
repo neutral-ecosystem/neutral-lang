@@ -42,25 +42,40 @@
 //! Fallible allocation is explicit, not a property of every API in this crate;
 //! for example, ordinary diagnostic construction accepts already-owned strings.
 
+// Expose explicit fallible storage and ownership helpers to higher layers.
 pub mod allocation;
+// Expose deterministic request-local maps and sets.
 pub mod ordered;
+// Expose the static source-language profile and default ceilings.
 pub mod profile;
 
+// Keep the cancellation token implementation behind the crate’s root export.
 mod cancellation;
+// Keep diagnostic ordering and its value model in one implementation module.
 mod diagnostics;
+// Keep exact-byte digest types and transcript framing together.
 mod digest;
+// Keep foundational constructor failures and whole-request outcomes together.
 mod error;
+// Keep the shared structural-limit value types together.
 mod limits;
+// Keep original-byte spans, locations and display coordinates together.
 mod source;
 
+// Provide a root entry point for the shared request cancellation token.
 pub use cancellation::CancellationToken;
+// Provide root access to diagnostic data, severity, and validation ownership.
 pub use diagnostics::{Diagnostic, DiagnosticCode, DiagnosticLayer, DiagnosticSeverity};
+// Expose typed hashes and the frozen framing API through the crate facade.
 pub use digest::{
     DigestTextError, EncodedSectionDigest, HASH_TRANSCRIPT_ENVELOPE, SemanticDigest,
     SourceContentDigest, VocabularyContentDigest, nht_frame,
 };
+// Expose detailed core errors and coarse request classes as distinct contracts.
 pub use error::{CoreError, ResultClass};
+// Provide the common limit type at the crate root.
 pub use limits::StructuralLimits;
+// Expose exact source coordinates and the display projection together.
 pub use source::{ByteSpan, LineColumn, SourceLocation, line_column_at};
 
 #[cfg(test)]

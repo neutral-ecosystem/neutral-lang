@@ -35,6 +35,8 @@ impl ByteSpan {
     ///
     /// Returns [`CoreError::InvertedSpan`] when `start` follows `end`.
     pub const fn new(start: u64, end: u64) -> Result<Self, CoreError> {
+        // Reject an inverted interval while permitting an empty span where the endpoints are
+        // equal.
         if start > end {
             return Err(CoreError::InvertedSpan { start, end });
         }
@@ -138,38 +140,56 @@ impl LineColumn {
 pub fn line_column_at(bytes: &[u8], offset: u64) -> Result<LineColumn, CoreError> {
     // An unrepresentable host index must fail the bounds check, never wrap into valid input.
     let offset = usize::try_from(offset).unwrap_or(usize::MAX);
+    // Reject offsets past the final byte boundary while accepting the EOF position.
     if offset > bytes.len() {
         return Err(CoreError::OffsetOutOfBounds {
+            // Report the checked offset in the public byte-coordinate representation.
             offset: u64::try_from(offset).unwrap_or(u64::MAX),
+            // Report the source’s byte count as the range limit.
             source_bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
         });
     }
 
+    // Start at the first one-based line.
     let mut line = 1_u64;
+    // Start at the first one-based byte column.
     let mut column = 1_u64;
+    // Start inspecting bytes at the beginning of the captured source.
     let mut index = 0_usize;
+    // Consume only bytes preceding the requested boundary.
     while index < offset {
         match bytes[index] {
+            // A carriage return starts the next logical line.
             b'\r' => {
+                // Increment the logical line immediately on CR.
                 line = line.saturating_add(1);
+                // Reset the byte column when moving to the next line.
                 column = 1;
                 index += 1;
                 // Consume LF only if it precedes the requested offset. At LF itself,
                 // CR has already advanced the line, yielding column one as documented.
+                // Skip the LF in CRLF only when it is strictly before the requested boundary.
                 if index < offset && bytes.get(index) == Some(&b'\n') {
                     index += 1;
                 }
             }
+            // Handle a lone LF because the CR branch consumes the second byte of an in-range CRLF
+            // pair.
             b'\n' => {
+                // Count this LF as its own logical line ending.
                 line = line.saturating_add(1);
+                // Reset the byte column when moving to the next line.
                 column = 1;
                 index += 1;
             }
             _ => {
+                // Advance one column for an ordinary byte, including tab and UTF-8 continuation
+                // bytes.
                 column = column.saturating_add(1);
                 index += 1;
             }
         }
     }
+    // Return the one-based display coordinates for the original byte offset.
     Ok(LineColumn { line, column })
 }

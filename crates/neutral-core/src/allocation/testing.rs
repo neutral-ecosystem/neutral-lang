@@ -18,6 +18,7 @@
 
 use super::AllocationError;
 use crate::CancellationToken;
+// Use `Cell` for the copyable policy and `RefCell` for the owned cancellation token.
 use std::cell::{Cell, RefCell};
 
 /// Scalar-only state: observations cannot allocate while an allocation is failing.
@@ -46,6 +47,7 @@ struct RestoreCancellation(Option<(usize, CancellationToken)>);
 impl Drop for RestoreCancellation {
     /// Restores the previous signal without allocating.
     fn drop(&mut self) {
+        // Move the saved token policy back into the thread-local slot as the guard drops.
         CANCEL.with(|signal| *signal.borrow_mut() = self.0.take());
     }
 }
@@ -53,6 +55,7 @@ impl Drop for RestoreCancellation {
 impl Drop for Restore {
     /// Restores the prior scalar policy without allocating or formatting.
     fn drop(&mut self) {
+        // Replace the inner count and failure policy with the outer scope’s saved state.
         STATE.with(|state| state.set(self.0));
     }
 }
@@ -65,20 +68,31 @@ impl Drop for Restore {
 /// The returned count includes the rejected checkpoint if execution reached it;
 /// subsequent checkpoints are counted if the operation continues after failure.
 pub fn observe<T>(fail_at: Option<usize>, operation: impl FnOnce() -> T) -> (T, usize) {
+    // Install a fresh observation policy while keeping the previous scope for restoration.
     let previous = STATE.with(|state| {
+        // Copy the old state before resetting its reservation count.
         let previous = state.get();
+        // Start observing with a fresh zero-based checkpoint count.
         state.set(State {
+            // Enable checkpoint counting for the current thread.
             active: true,
+            // Use the requested failure index, if this sweep selects one.
             fail_at,
+            // Count the first attempted reservation at index zero.
             count: 0,
         });
+        // Move the saved policy out of the thread-local access closure.
         previous
     });
     // Install restoration before running user code, including code that might unwind.
     let restore = Restore(previous);
+    // Run the observed operation while the restoration guard is alive.
     let result = operation();
+    // Read the inner count before restoring the outer scope.
     let count = STATE.with(|state| state.get().count);
+    // Restore any enclosing reservation observer before returning.
     drop(restore);
+    // Return the operation result and the exact number of observed attempts.
     (result, count)
 }
 
@@ -91,9 +105,14 @@ pub fn observe_cancellation<T>(
     signal: &CancellationToken,
     operation: impl FnOnce() -> T,
 ) -> (T, usize) {
+    // Install a shared cancellation flag for the selected checkpoint while keeping the prior
+    // policy.
     let previous = CANCEL.with(|slot| slot.replace(Some((index, signal.clone()))));
+    // Restore the outer cancellation policy on ordinary return or panic.
     let restore = RestoreCancellation(previous);
+    // Use the reservation count while leaving allocation failure injection disabled.
     let result = observe(None, operation);
+    // Restore any enclosing cancellation injection policy before returning.
     drop(restore);
     result
 }
@@ -101,22 +120,29 @@ pub fn observe_cancellation<T>(
 /// Rejects exactly one observed reservation before its storage operation begins.
 pub(super) fn checkpoint() -> Result<(), AllocationError> {
     STATE.with(|state| {
+        // Take a scalar snapshot of the active observer before inspecting this checkpoint.
         let mut current = state.get();
+        // Leave ordinary reservations alone when no observer is active.
         if !current.active {
             return Ok(());
         }
         // Compare before incrementing so failure and cancellation share zero-based indexes.
         let failed = current.fail_at == Some(current.count);
+        // Check the cancellation signal against the same index used for failure injection.
         CANCEL.with(|signal| {
+            // Request cancellation when this reservation reaches the selected index.
             if let Some((index, signal)) = signal.borrow().as_ref()
                 && *index == current.count
             {
+                // Set the real request flag so the operation follows its normal cancellation path.
                 signal.cancel();
             }
         });
         // Record the attempt even when it will fail, keeping sweep counts reproducible.
         current.count += 1;
+        // Persist the incremented count before returning the selected outcome.
         state.set(current);
+        // Return the injected allocation error only for the chosen reservation.
         if failed { Err(AllocationError) } else { Ok(()) }
     })
 }
