@@ -72,16 +72,17 @@ pub const INFO: &str = "INFO";
 pub const PASS: &str = "PASS";
 /// Stable generic CLI usage.
 pub const USAGE: &str =
-    "neutral-cli <compile|validate|format|capture-project|profiles> [options] <source>";
+    "neutral-cli <compile|validate|format|capture-project|profiles> [options] [--] <source>";
 /// Stable compile command usage.
-pub const COMPILE_USAGE: &str = "neutral-cli compile --output <artifact|-> [options] <source|->";
+pub const COMPILE_USAGE: &str =
+    "neutral-cli compile --output <artifact|-> [options] [--] <source|->";
 /// Stable validate command usage.
-pub const VALIDATE_USAGE: &str = "neutral-cli validate [options] <source|->";
+pub const VALIDATE_USAGE: &str = "neutral-cli validate [options] [--] <source|->";
 /// Stable format command usage.
-pub const FORMAT_USAGE: &str = "neutral-cli format --output <source|-> [options] <source|->";
+pub const FORMAT_USAGE: &str = "neutral-cli format --output <source|-> [options] [--] <source|->";
 /// Stable project-capture command usage.
 pub const CAPTURE_PROJECT_USAGE: &str =
-    "neutral-cli capture-project --source-id <id> --module-id <id> [options] <source|->";
+    "neutral-cli capture-project --source-id <id> --module-id <id> [options] [--] <source|->";
 /// Default captured source byte ceiling.
 pub const DEFAULT_SOURCE_BYTES: u64 = neutral_core::profile::DEFAULT_SOURCE_BYTES;
 /// Default retained diagnostic ceiling.

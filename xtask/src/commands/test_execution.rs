@@ -403,7 +403,7 @@ fn verify_counts(execution: &TestExecution, profile: &str, full_gate: bool) -> R
         // Libtest's default listing includes ignored tests; subtract its explicit ignored-only listing.
         args.push("--ignored".to_owned());
         let ignored = crate::command_output(
-            &configuration::cargo_command()?,
+            &execution.cargo,
             &args.iter().map(String::as_str).collect::<Vec<_>>(),
         )?;
         let ignored = counts(&minimums, cargo_test_names(&ignored));

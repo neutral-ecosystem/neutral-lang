@@ -227,6 +227,12 @@ fn parse_command_arguments(
         let argument = &arguments[index];
         let option = argument.to_str().unwrap_or_default();
         match option {
+            "--" => {
+                for source in &arguments[index + 1..] {
+                    set_once(&mut input, source.clone(), "source")?;
+                }
+                break;
+            }
             constants::OVERWRITE => overwrite = true,
             constants::CANCEL_BEFORE_START => cancel_before_start = true,
             constants::SOURCE_ID => set_once(

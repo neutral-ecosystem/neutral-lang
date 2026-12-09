@@ -321,6 +321,50 @@ fn system_cli_compile_supports_explicit_standard_streams() {
     assert_eq!(decoded.ir().modules[0].identity.module_name(), "cli_system");
 }
 
+#[test]
+/// Treats option-like filenames literally after the end-of-options marker.
+fn system_cli_validates_dash_prefixed_sources() {
+    let root = TestRoot::new("dash-paths");
+    fs::write(root.join("--help"), MINIMAL_SOURCE).unwrap();
+
+    let output = cli()
+        .current_dir(root.path())
+        .args([constants::VALIDATE, "--", "--help"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stderr(&output).contains("PASS validation succeeded"));
+
+    let duplicate = cli()
+        .current_dir(root.path())
+        .args([constants::VALIDATE, "--", "--help", "other.neu"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        duplicate.status.code(),
+        Some(i32::from(constants::EXIT_USAGE))
+    );
+    assert!(stderr(&duplicate).contains("source may be supplied only once"));
+}
+
+#[test]
+/// Preserves successful and failed command exits when stderr's reader is gone.
+fn system_cli_broken_stderr_preserves_exit_status() {
+    let root = TestRoot::new("broken-stderr");
+    fs::write(root.join("valid.neu"), MINIMAL_SOURCE).unwrap();
+    for (source, expected) in [("valid.neu", 0), ("missing.neu", constants::EXIT_INPUT)] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let status = cli()
+            .current_dir(root.path())
+            .args([constants::VALIDATE, source])
+            .stderr(Stdio::from(writer))
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(i32::from(expected)));
+    }
+}
+
 #[cfg(unix)]
 #[test]
 /// Compiles valid source and publishes its artifact through exact native filenames.

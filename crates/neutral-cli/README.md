@@ -18,20 +18,21 @@ Run the locally built command and display its interface with:
 cargo run --package neutral-cli -- --help
 ```
 
-- `neutral-cli compile --output <artifact|-> [options] <source|->` captures and
-  validates a `neu "1.0"` expression project and writes `NIR-PROJECT-CBOR/3`.
-- `neutral-cli validate [options] <source|->` validates without producing an
+- `neutral-cli compile --output <artifact|-> [options] [--] <source|->` captures
+  and validates a `neu "1.0"` expression project and writes `NIR-PROJECT-CBOR/3`.
+- `neutral-cli validate [options] [--] <source|->` validates without producing
   authoritative output.
-- `neutral-cli format --output <source|-> [options] <source|->` validates and
-  writes canonical, ordinary Neutral source.
+- `neutral-cli format --output <source|-> [options] [--] <source|->` validates
+  and writes canonical, ordinary Neutral source.
 - `neutral-cli capture-project --source-id <id> --module-id <id> [options]
-  <source|->` captures an explicit current project request without core I/O and
+  [--] <source|->` captures an explicit current project request without core I/O and
   reports bounded source/vocabulary resource facts.
 - `neutral-cli profiles` reports the one current development source profile and
   its implemented expression features without reading a source.
 
-Use `-` for one selected standard stream. Source and vocabulary data cannot
-both read standard input. Status messages and safe diagnostics always use
+Use `neutral-cli validate -- -draft.neu` to validate a source path that starts
+with `-`. Use `-` for one selected standard stream. Source and vocabulary data
+cannot both read standard input. Status messages and safe diagnostics always use
 standard error, with `INFO`, `PASS`, or `FAIL` prefixes (help and version text
 have no prefix), so standard output remains
 clean when it carries an artifact or formatted source.

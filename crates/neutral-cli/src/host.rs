@@ -19,6 +19,7 @@ use neutral_reader::{SemanticLimits, ValidatedExpressionProject};
 use neutral_vocabulary::{VocabularyLimits, VocabularyLock, composition::CompositionLimits};
 use std::{
     ffi::{OsStr, OsString},
+    fmt,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
@@ -109,11 +110,15 @@ pub fn execute(arguments: impl IntoIterator<Item = String>) -> Result<(), CliFai
 pub fn execute_os(arguments: impl IntoIterator<Item = OsString>) -> Result<(), CliFailure> {
     match parse(arguments).map_err(|message| CliFailure::one(ExitClass::Usage, message))? {
         ParseOutcome::Help(usage) => {
-            eprintln!("Usage: {usage}");
+            report(format_args!("Usage: {usage}"));
             Ok(())
         }
         ParseOutcome::Version => {
-            eprintln!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+            report(format_args!(
+                "{} {}",
+                env!("CARGO_PKG_NAME"),
+                env!("CARGO_PKG_VERSION")
+            ));
             Ok(())
         }
         ParseOutcome::Profiles => {
@@ -124,23 +129,19 @@ pub fn execute_os(arguments: impl IntoIterator<Item = OsString>) -> Result<(), C
     }
 }
 
+/// Writes a diagnostic without replacing the command outcome if stderr is unavailable.
+fn report(message: fmt::Arguments<'_>) {
+    let _ = writeln!(io::stderr().lock(), "{message}");
+}
+
 /// Reports the reader-visible profile catalogue in deterministic text form.
 fn report_profiles() {
-    eprint!(
-        "{} profile={} status=development capabilities=",
+    report(format_args!(
+        "{} profile={} status=development capabilities={}",
         constants::INFO,
         neutral_core::profile::V1_SOURCE_PROFILE,
-    );
-    for (index, feature) in neutral_reader::expression::profile::REQUIRED_FEATURES
-        .iter()
-        .enumerate()
-    {
-        if index != 0 {
-            eprint!(",");
-        }
-        eprint!("{feature}");
-    }
-    eprintln!();
+        neutral_reader::expression::profile::REQUIRED_FEATURES.join(","),
+    ));
 }
 
 /// Executes one validated command policy.
@@ -161,14 +162,14 @@ fn execute_command(options: &CommandOptions) -> Result<(), CliFailure> {
 fn capture_project_command(options: &CommandOptions) -> Result<(), CliFailure> {
     let captured = request_from_options(options)?;
     let facts = captured.resource_facts();
-    eprintln!(
+    report(format_args!(
         "{} capture succeeded source-units={} source-bytes={} vocabulary-units={} vocabulary-bytes={}",
         constants::PASS,
         facts.source_units(),
         facts.total_source_bytes(),
         facts.vocabulary_units(),
         facts.total_vocabulary_bytes()
-    );
+    ));
     Ok(())
 }
 
@@ -203,14 +204,14 @@ fn compile_command(
     let encoded = encode_expression_project(&document, &cancel)
         .map_err(|_| CliFailure::one(ExitClass::Validation, "artifact-encoding-limit"))?;
     write_selected_output(options, &encoded)?;
-    eprintln!("{} compile succeeded", constants::PASS);
+    report(format_args!("{} compile succeeded", constants::PASS));
     Ok(())
 }
 
 /// Validates source without publishing authoritative output.
 fn validate_command(request: &CapturedExpressionProject) -> Result<(), CliFailure> {
     successful_project(request, &CancellationToken::new())?;
-    eprintln!("{} validation succeeded", constants::PASS);
+    report(format_args!("{} validation succeeded", constants::PASS));
     Ok(())
 }
 
@@ -232,7 +233,7 @@ fn format_command(
         ));
     }
     write_selected_output(options, &formatted)?;
-    eprintln!("{} format succeeded", constants::PASS);
+    report(format_args!("{} format succeeded", constants::PASS));
     Ok(())
 }
 
