@@ -48,22 +48,30 @@
 //! likewise validates before formatting and recompiles the changed capture before
 //! returning bytes; it does not write a file or choose a host destination.
 
+// Bring the `neutral_core::CancellationToken` definitions into this module’s scope.
 use neutral_core::CancellationToken;
 
+// Keep lexing and semantic orchestration behind the compiler facade.
 mod frontend;
+// Share the accepted source spellings between frontend stages.
 mod language;
+// Own source bytes, exact vocabulary locks and caller controls before compiling.
 mod project_capture;
+// Project canonical identities directly from the frozen capture.
 mod project_identity;
 
 #[cfg(test)]
 #[path = "../tests/support/mod.rs"]
+// Connect the test support module to the compiler crate’s public API and private pipeline modules.
 mod test_support;
 
+// Expose complete project compilation, formatting and optional syntax caching.
 pub use frontend::{
     ExpressionCompilationCache, ExpressionCompileFailure, ProjectCacheLimits, ProjectCacheStats,
     compile_expression_project, format_expression_source,
 };
 
+// Expose the data-only capture API that hosts use to supply explicit inputs.
 pub use project_capture::{
     CAPTURE_REQUEST_VERSION, CapturedExpressionProject, CapturedExpressionProjectRequest,
     CapturedProjectRequest, CapturedProjectRequestBuilder, CapturedProjectSource,
@@ -72,6 +80,7 @@ pub use project_capture::{
     ProjectCaptureError, ProjectCaptureLimitValues, ProjectCaptureLimits,
     ProjectCaptureResourceFacts, ProjectHostError, capture_expression_project, source_module_name,
 };
+// Re-export the `project_capture` entry points through this module.
 pub(crate) use project_capture::{CapturedCompositionProject, CapturedInputs};
 
 /// Stable diagnostic identifiers emitted by compiler validation.

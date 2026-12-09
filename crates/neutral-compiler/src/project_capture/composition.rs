@@ -26,11 +26,17 @@ use super::{
     scan_vocabulary_requirements_policy, validate_envelope_version, validate_headers_policy,
     validate_sources_cancellable, validate_vocabularies_cancellable,
 };
+// Bring the `neutral_core::allocation::Shared as Arc` definitions into this module’s scope.
 use neutral_core::allocation::Shared as Arc;
+// Bring the `neutral_core::allocation` definitions into this module’s scope.
 use neutral_core::allocation::{RetainCapacity, TryClone, text};
+// Bring the `neutral_core::ordered::OrderedMap` definitions into this module’s scope.
 use neutral_core::ordered::OrderedMap;
+// Bring the `neutral_core` definitions into this module’s scope.
 use neutral_core::{CancellationToken, profile::LanguageProfile};
+// Bring the `neutral_ir::VocabularyIdentity` definitions into this module’s scope.
 use neutral_ir::VocabularyIdentity;
+// Bring the `neutral_vocabulary::composition` definitions into this module’s scope.
 use neutral_vocabulary::composition::{
     CapturedCompositionBundle, CompositionError, CompositionLimits, MAX_CAPTURED_BYTES, MAX_WORK,
     ValidatedComposition, validate_composition_closure,
@@ -159,8 +165,11 @@ impl CapturedCompositionProject {
     /// are not implicit source aliases; source must explicitly declare a `use`.
     #[must_use]
     pub fn vocabulary_for_alias(&self, module: &str, alias: &str) -> Option<&VocabularyIdentity> {
+        // Use the result of `get` for `identity` and propagate any error.
         let identity = self.aliases.get(module)?.get(alias)?;
+        // Derive `bundles` from `self.catalogue.bundles()`.
         let bundles = self.catalogue.bundles();
+        // Use `bundles` as the current position in the input or table.
         let index = bundles
             .binary_search_by(|bundle| bundle.identity.identity().cmp(identity))
             .ok()?;
@@ -175,13 +184,19 @@ impl CapturedCompositionProject {
         request_version: &str,
         cancellation: CancellationToken,
     ) -> Result<CapturedProjectRequest, ProjectCaptureError> {
+        // Stop capture before retaining or exposing more data if cancellation has been requested.
         capture_cancelled(Some(&cancellation))?;
+        // Initialize `sources` as an empty collection.
         let mut sources = Vec::new();
         sources
             .try_retain_exact(self.sources().len())
             .map_err(|_| ProjectCaptureError::LimitExceeded)?;
+        // Visit each `source` from `self.sources()` in its existing order.
         for source in self.sources() {
+            // Stop capture before retaining or exposing more data if cancellation has been
+            // requested.
             capture_cancelled(Some(&cancellation))?;
+            // Append the constructed entry to `sources`.
             sources.push(
                 super::CapturedSourceInput::new(
                     text(source.source_id()).map_err(|_| ProjectCaptureError::LimitExceeded)?,
@@ -191,12 +206,17 @@ impl CapturedCompositionProject {
                 .requiring_digest(source.digest()),
             );
         }
+        // Initialize `vocabularies` as an empty collection.
         let mut vocabularies = Vec::new();
         vocabularies
             .try_retain_exact(self.vocabularies().len())
             .map_err(|_| ProjectCaptureError::LimitExceeded)?;
+        // Visit each `vocabulary` from `self.vocabularies()` in its existing order.
         for vocabulary in self.vocabularies() {
+            // Stop capture before retaining or exposing more data if cancellation has been
+            // requested.
             capture_cancelled(Some(&cancellation))?;
+            // Append the constructed entry to `vocabularies`.
             vocabularies.push(super::CapturedVocabularyInput::new(
                 replay_bytes(vocabulary.bytes(), &cancellation)?,
                 vocabulary
@@ -205,7 +225,9 @@ impl CapturedCompositionProject {
                     .map_err(|_| ProjectCaptureError::LimitExceeded)?,
             ));
         }
+        // Use the result of `text` for `version` and propagate any error.
         let version = text(request_version).map_err(|_| ProjectCaptureError::LimitExceeded)?;
+        // Stop capture before retaining or exposing more data if cancellation has been requested.
         capture_cancelled(Some(&cancellation))?;
         Ok(CapturedProjectRequest::new(
             version,
@@ -219,13 +241,18 @@ impl CapturedCompositionProject {
 
 /// Copies already bounded exact captured bytes, checking cancellation before retention and copying.
 fn replay_bytes(bytes: &[u8], cancel: &CancellationToken) -> Result<Vec<u8>, ProjectCaptureError> {
+    // Stop capture before retaining or exposing more data if cancellation has been requested.
     capture_cancelled(Some(cancel))?;
+    // Initialize `copied` as an empty collection.
     let mut copied = Vec::new();
     copied
         .try_retain_exact(bytes.len())
         .map_err(|_| ProjectCaptureError::LimitExceeded)?;
+    // Stop capture before retaining or exposing more data if cancellation has been requested.
     capture_cancelled(Some(cancel))?;
+    // Append the selected entries to `copied` in their existing order.
     copied.extend_from_slice(bytes);
+    // Return the completed `copied` to the caller.
     Ok(copied)
 }
 
@@ -242,6 +269,7 @@ impl CompositionCaptureFailure {
     /// Returns the stable diagnostic identifier of the phase that rejected the complete request.
     #[must_use]
     pub fn code(&self) -> &'static str {
+        // Select the rule for the current form of `self`.
         match self {
             Self::Capture(error) => error.code(),
             Self::Catalogue(error) => error.diagnostic_code(),
@@ -270,6 +298,7 @@ pub(super) fn capture_selected(
     features: &[&str],
     mut checkpoint: impl FnMut(ProjectCaptureCheckpoint),
 ) -> Result<CapturedCompositionProject, CompositionCaptureFailure> {
+    // Use `request.envelope` as the envelope.
     let envelope = request.envelope;
     // Unsupported selection wins over zero controls or an already-cancelled
     // request. Never normalize features, infer them from source or retry /1.
@@ -280,49 +309,75 @@ pub(super) fn capture_selected(
             .map(String::as_str)
             .eq(features.iter().copied())
     {
+        // Return the corresponding diagnostic because the request envelope does not meet the
+        // accepted contract.
         return Err(ProjectCaptureError::InvalidRequest.into());
     }
+    // Reject the input when `envelope.profile` differs from `LanguageProfile::V1_0`.
     if envelope.profile != LanguageProfile::V1_0 {
+        // Return the corresponding diagnostic because the source profile disagrees with the
+        // captured profile.
         return Err(ProjectCaptureError::ProfileMismatch.into());
     }
+    // Reject this case because the input exceeds the applicable capture limit.
     if !envelope.controls.limits.all_nonzero() || request.composition_limits.validate().is_err() {
+        // Return the corresponding diagnostic because the input exceeds the applicable capture
+        // limit.
         return Err(ProjectCaptureError::LimitExceeded.into());
     }
+    // Borrow `envelope.controls.cancellation` for use as the cancellation.
     let cancellation = &envelope.controls.cancellation;
     checkpoint(ProjectCaptureCheckpoint::Start);
+    // Stop capture before retaining or exposing more data if cancellation has been requested.
     capture_cancelled(Some(cancellation))?;
+    // Require this capture envelope version before applying the current catalogue rules.
     validate_envelope_version(&envelope, version)?;
     // Intersect successor aggregate ceilings before reserving per-bundle storage
     // or hashing/parsing oversized inputs; generous capture policy is not a bypass.
     validate_catalogue_capture_bounds(&envelope, request.composition_limits)?;
+    // Compute the values from `envelope.controls.limits.values()`.
     let values = envelope.controls.limits.values();
+    // Check source ownership, byte limits and integrity with cancellation enabled.
     let mut sources = validate_sources_cancellable(envelope.sources, values, Some(cancellation))?;
+    // Check unique vocabulary locks and verify the corresponding original bytes.
     validate_vocabularies_cancellable(&envelope.vocabularies, values, Some(cancellation))?;
+    // Expose this checkpoint only after source and vocabulary integrity both pass.
     checkpoint(ProjectCaptureCheckpoint::Integrity);
+    // Stop capture before retaining or exposing more data if cancellation has been requested.
     capture_cancelled(Some(cancellation))?;
+    // Validate every supplied source header and derive the exact vocabulary requirements.
     let requirements = validate_headers_policy(&sources, envelope.profile, Some(cancellation))?;
+    // Expose this checkpoint after direct requirements are known for all modules.
     checkpoint(ProjectCaptureCheckpoint::Headers);
+    // Stop capture before retaining or exposing more data if cancellation has been requested.
     capture_cancelled(Some(cancellation))?;
 
+    // Initialize `roots` as an empty collection.
     let mut roots = Vec::new();
     // Direct source requirements seed closure; transitive locks are not implicit source aliases.
     roots
         .try_retain(requirements.len())
         .map_err(|_| CompositionError::Allocation)?;
+    // Visit each `identity` from `&requirements` in its existing order.
     for identity in &requirements {
+        // Stop capture before retaining or exposing more data if cancellation has been requested.
         capture_cancelled(Some(cancellation))?;
+        // Find the supplied exact lock for this direct source requirement.
         let lock = envelope
             .vocabularies
             .iter()
             .map(|input| &input.lock)
             .find(|lock| lock.identity() == identity)
             .ok_or(ProjectCaptureError::MissingVocabulary)?;
+        // Seed the transitive closure with the exact identity and revision used by source.
         roots.push((lock.identity(), lock.version()));
     }
+    // Initialize `inputs` as an empty collection.
     let mut inputs = Vec::new();
     inputs
         .try_retain(envelope.vocabularies.len())
         .map_err(|_| CompositionError::Allocation)?;
+    // Append the selected entries to `inputs` in their existing order.
     inputs.extend(
         envelope
             .vocabularies
@@ -332,16 +387,20 @@ pub(super) fn capture_selected(
                 lock: &input.lock,
             }),
     );
+    // Validate the full locked closure before using a bundle or exposing the capture.
     let catalogue =
         validate_composition_closure(&inputs, &roots, request.composition_limits, cancellation)?;
+    // Retain the module-local spellings separately from the canonical locked catalogue.
     let aliases = capture_aliases(
         sources.iter().map(|(source, _)| source),
         request.composition_limits.work,
         cancellation,
     )?;
+    // Check cancellation at the final handoff before creating the published capture.
     checkpoint(ProjectCaptureCheckpoint::Publish);
     // Catalogue, exact bytes, aliases and policies must succeed together before returning capture.
     capture_cancelled(Some(cancellation))?;
+    // Publish immutable captured inputs in canonical order after validation.
     let captured = freeze_project(
         cancellation,
         envelope.profile,
@@ -349,6 +408,7 @@ pub(super) fn capture_selected(
         &mut sources,
         envelope.vocabularies,
     )?;
+    // Assemble the output of this step from the following inputs.
     let result = CapturedCompositionProject {
         captured,
         catalogue: Arc::try_new(catalogue).map_err(|_| ProjectCaptureError::LimitExceeded)?,
@@ -357,7 +417,9 @@ pub(super) fn capture_selected(
         required_features: Arc::try_new(request.required_features)
             .map_err(|_| ProjectCaptureError::LimitExceeded)?,
     };
+    // Stop capture before retaining or exposing more data if cancellation has been requested.
     capture_cancelled(Some(cancellation))?;
+    // Return the completed `result` to the caller.
     Ok(result)
 }
 
@@ -367,14 +429,24 @@ fn capture_aliases<'a>(
     mut work: u64,
     cancellation: &CancellationToken,
 ) -> Result<OrderedMap<String, OrderedMap<String, String>>, ProjectCaptureError> {
+    // Initialize `aliases` as an empty collection.
     let mut aliases = OrderedMap::new();
+    // Visit each `source` from `sources` in its existing order.
     for source in sources {
+        // Stop capture before retaining or exposing more data if cancellation has been requested.
         capture_cancelled(Some(cancellation))?;
+        // Unpack the input into `text` before processing its components.
         let text =
             std::str::from_utf8(&source.bytes).map_err(|_| ProjectCaptureError::InvalidHeader)?;
+        // Initialize `local` as an empty collection.
         let mut local = OrderedMap::new();
+        // Visit each `(identity, alias)` from `scan_vocabulary_requirements_policy(text,
+        // Some(cancellation))?` in its existing order.
         for (identity, alias) in scan_vocabulary_requirements_policy(text, Some(cancellation))? {
+            // Stop capture before retaining or exposing more data if cancellation has been
+            // requested.
             capture_cancelled(Some(cancellation))?;
+            // Set `work` from `work`.
             work = work
                 .checked_sub(local.len() as u64 + 1)
                 .ok_or(ProjectCaptureError::LimitExceeded)?;
@@ -382,6 +454,7 @@ fn capture_aliases<'a>(
                 .insert(alias, identity)
                 .map_err(|_| ProjectCaptureError::LimitExceeded)?;
         }
+        // Set `work` from `work`.
         work = work
             .checked_sub(aliases.len() as u64 + 1)
             .ok_or(ProjectCaptureError::LimitExceeded)?;
@@ -393,6 +466,7 @@ fn capture_aliases<'a>(
             )
             .map_err(|_| ProjectCaptureError::LimitExceeded)?;
     }
+    // Return the completed `aliases` to the caller.
     Ok(aliases)
 }
 
@@ -401,16 +475,26 @@ fn validate_catalogue_capture_bounds(
     envelope: &CapturedProjectRequest,
     limits: CompositionLimits,
 ) -> Result<(), CompositionCaptureFailure> {
+    // Reject this case because an applicable validation or allocation limit has been exceeded.
     if super::exceeds(envelope.vocabularies.len(), limits.bundles.min(MAX_WORK)) {
+        // Return the corresponding diagnostic because an applicable validation or allocation limit
+        // has been exceeded.
         return Err(CompositionError::Limit.into());
     }
+    // Initialize the total to `0_u64` before inspection begins.
     let mut total = 0_u64;
+    // Visit each `input` from `&envelope.vocabularies` in its existing order.
     for input in &envelope.vocabularies {
+        // Stop capture before retaining or exposing more data if cancellation has been requested.
         capture_cancelled(Some(&envelope.controls.cancellation))?;
+        // Set `total` from `total`.
         total = total
             .checked_add(super::length(input.bytes.len()))
             .ok_or(CompositionError::Limit)?;
+        // Reject the input when `total` exceeds `limits.captured_bytes.min(MAX_CAPTURED_BYTES)`.
         if total > limits.captured_bytes.min(MAX_CAPTURED_BYTES) {
+            // Return the corresponding diagnostic because an applicable validation or allocation
+            // limit has been exceeded.
             return Err(CompositionError::Limit.into());
         }
     }

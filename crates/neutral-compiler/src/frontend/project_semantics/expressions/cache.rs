@@ -24,7 +24,9 @@ use super::{
     expression_profile::SemanticProfiles, grow, parser,
 };
 use crate::{CapturedExpressionProject, CapturedProjectSource};
+// Bring the `neutral_core::ordered::OrderedMap` definitions into this module’s scope.
 use neutral_core::ordered::OrderedMap;
+// Bring the `neutral_core` definitions into this module’s scope.
 use neutral_core::{CancellationToken, SourceContentDigest, allocation::Shared};
 
 /// Independent retained-unit and exact-byte budgets for one caller-owned cache.
@@ -132,6 +134,7 @@ enum Declaration<'a> {
 impl Declaration<'_> {
     /// Exact source order, independent of canonical symbol-map order.
     fn start(&self) -> u64 {
+        // Select the rule for the current form of `self`.
         match self {
             Self::Root(root) => root.location.span().start(),
             Self::Template(template) => template.root.location.span().start(),
@@ -168,23 +171,32 @@ pub(super) struct Syntax {
 /// Retains original token spans with a proportional work/storage preflight.
 fn freeze(tokens: &[Lex<'_>], budget: &mut Budget<'_>) -> Result<Tokens, E> {
     budget.retain::<ByteSpan>(tokens.len())?;
+    // Accumulate the result locally before handing it to the caller.
     let mut result = Vec::new();
+    // Reserve space for the next entries before extending the collection.
     grow(&mut result, tokens.len())?;
+    // Append the selected entries to `result` in their existing order.
     result.extend(tokens.iter().map(|token| token.span));
+    // Return the completed `result` to the caller.
     Ok(result)
 }
 
 /// Captures a source-backed name without a self-reference or unsafe lifetime extension.
 fn name_span(source: &CapturedProjectSource, name: &str) -> Result<ByteSpan, E> {
+    // Derive the name’s starting offset relative to the original source allocation.
     let start = name
         .as_ptr()
         .addr()
         .checked_sub(source.bytes().as_ptr().addr())
         .ok_or_else(|| error(ec::EXP_LIMIT, None))?;
+    // Add the full name length to obtain the exact byte range to retain.
     let end = start
         .checked_add(name.len())
         .ok_or_else(|| error(ec::EXP_LIMIT, None))?;
+    // Reject the input when `source.bytes().get(start..end)` differs from `Some(name.as_bytes())`.
     if source.bytes().get(start..end) != Some(name.as_bytes()) {
+        // Return the corresponding diagnostic because an expression resource allowance has been
+        // exhausted.
         return Err(error(ec::EXP_LIMIT, None));
     }
     ByteSpan::new(start as u64, end as u64).map_err(|_| error(ec::EXP_LIMIT, None))
@@ -192,7 +204,9 @@ fn name_span(source: &CapturedProjectSource, name: &str) -> Result<ByteSpan, E> 
 
 /// Resolves a checked private byte range against this request's exact source bytes.
 fn spelling(source: &CapturedProjectSource, span: ByteSpan) -> Result<&str, E> {
+    // Use the result of `start` for `start` and propagate any error.
     let start = usize::try_from(span.start()).map_err(|_| error(ec::EXP_LIMIT, None))?;
+    // Use the result of `end` for `end` and propagate any error.
     let end = usize::try_from(span.end()).map_err(|_| error(ec::EXP_LIMIT, None))?;
     std::str::from_utf8(
         source
@@ -210,14 +224,19 @@ fn thaw<'a>(
     budget: &mut Budget<'_>,
 ) -> Result<Vec<Lex<'a>>, E> {
     budget.retain::<Lex<'_>>(tokens.len())?;
+    // Accumulate the result locally before handing it to the caller.
     let mut result = Vec::new();
+    // Reserve space for the next entries before extending the collection.
     grow(&mut result, tokens.len())?;
+    // Visit each `span` from `tokens` in its existing order.
     for span in tokens {
+        // Append the constructed entry to `result`.
         result.push(Lex {
             spelling: spelling(source, *span)?,
             span: *span,
         });
     }
+    // Return the completed `result` to the caller.
     Ok(result)
 }
 
@@ -230,22 +249,33 @@ impl Syntax {
         work: u64,
         bytes: u64,
     ) -> Result<Self, E> {
+        // Compute the module from `source.module_id()`.
         let module = source.module_id();
+        // Debit traversal work and observe cancellation before continuing.
         state.budget.charge(
             (state.resolver.roots.len() + state.templates.len() + state.matrices.len()) as u64 + 1,
         )?;
+        // Initialize `roots` as an empty collection.
         let mut roots = Vec::new();
+        // Initialize `bindings` as an empty collection.
         let mut bindings = Vec::new();
+        // Visit each `(owner, root)` from `&state.resolver.roots` in its existing order.
         for (owner, root) in &state.resolver.roots {
+            // Handle the case where `owner.module().module_name()` differs from `module`.
             if owner.module().module_name() != module {
                 continue;
             }
             state.budget.retain::<Root>(1)?;
+            // Reserve space for the next entries before extending the collection.
             grow(&mut roots, 1)?;
+            // Copy the source declaration together with its original location and owned syntax.
             roots.push(state.budget.copy_root(root)?);
+            // Use the binding when `state.bindings.get(owner)` supplies it.
             if let Some(binding) = state.bindings.get(owner) {
                 state.budget.retain::<Binding>(1)?;
+                // Reserve space for the next entries before extending the collection.
                 grow(&mut bindings, 1)?;
+                // Append the constructed entry to `bindings`.
                 bindings.push((
                     state.budget.copy_symbol(owner)?,
                     binding.input,
@@ -253,20 +283,27 @@ impl Syntax {
                 ));
             }
         }
+        // Initialize `templates` as an empty collection.
         let mut templates = Vec::new();
+        // Visit each `template` from `state` in its existing order.
         for template in state
             .templates
             .values()
             .filter(|t| t.root.owner.module().module_name() == module)
         {
             state.budget.retain::<Template>(1)?;
+            // Reserve space for the next entries before extending the collection.
             grow(&mut templates, 1)?;
             state
                 .budget
                 .retain::<Parameter>(template.parameters.len())?;
+            // Initialize `parameters` as an empty collection.
             let mut parameters = Vec::new();
+            // Reserve space for the next entries before extending the collection.
             grow(&mut parameters, template.parameters.len())?;
+            // Visit each `p` from `&template.parameters` in its existing order.
             for p in &template.parameters {
+                // Append the constructed entry to `parameters`.
                 parameters.push((
                     name_span(source, p.name)?,
                     p.phase,
@@ -275,28 +312,37 @@ impl Syntax {
                     p.location,
                 ));
             }
+            // Append the constructed entry to `templates`.
             templates.push(Template {
                 root: state.budget.copy_root(&template.root)?,
                 parameters,
                 body: freeze(&template.body, &mut state.budget)?,
             });
         }
+        // Initialize `matrices` as an empty collection.
         let mut matrices = Vec::new();
+        // Visit each `matrix` from `state` in its existing order.
         for matrix in state
             .matrices
             .iter()
             .filter(|m| m.root.owner.module().module_name() == module)
         {
             state.budget.retain::<Matrix>(1)?;
+            // Reserve space for the next entries before extending the collection.
             grow(&mut matrices, 1)?;
             state
                 .budget
                 .retain::<(ByteSpan, Tokens)>(matrix.axes.len())?;
+            // Initialize `axes` as an empty collection.
             let mut axes = Vec::new();
+            // Reserve space for the next entries before extending the collection.
             grow(&mut axes, matrix.axes.len())?;
+            // Visit each `(name, tokens)` from `&matrix.axes` in its existing order.
             for (name, tokens) in &matrix.axes {
+                // Append the constructed entry to `axes`.
                 axes.push((name_span(source, name)?, freeze(tokens, &mut state.budget)?));
             }
+            // Append the constructed entry to `matrices`.
             matrices.push(Matrix {
                 root: state.budget.copy_root(&matrix.root)?,
                 template: freeze(&matrix.template, &mut state.budget)?,
@@ -329,32 +375,46 @@ impl Syntax {
         source: &'a CapturedProjectSource,
         state: &mut State<'a, '_>,
     ) -> Result<(), E> {
+        // Debit traversal work and observe cancellation before continuing.
         state.budget.charge(self.parse_work)?;
         state.budget.storage(self.parse_bytes)?;
+        // Derive `count` from `self.roots.len() + self.templates.len() + self.matrices.len()`.
         let count = self.roots.len() + self.templates.len() + self.matrices.len();
         state.budget.retain::<Declaration<'_>>(count)?;
         state
             .budget
             .charge((count as u64).saturating_mul(u64::from(count.bit_width()) + 1))?;
+        // Initialize `declarations` as an empty collection.
         let mut declarations = Vec::new();
+        // Reserve space for the next entries before extending the collection.
         grow(&mut declarations, count)?;
+        // Append the selected entries to `declarations` in their existing order.
         declarations.extend(self.roots.iter().map(Declaration::Root));
         declarations.extend(self.templates.iter().map(Declaration::Template));
         declarations.extend(self.matrices.iter().map(Declaration::Matrix));
+        // Order the collection by its canonical key before publication.
         declarations.sort_unstable_by_key(Declaration::start);
+        // Visit each `declaration` from `declarations` in its existing order.
         for declaration in declarations {
+            // Select the rule for the current form of `declaration`.
             match declaration {
                 Declaration::Root(root) => {
+                    // Copy the source declaration together with its original location and owned
+                    // syntax.
                     let root = state.budget.copy_root(root)?;
+                    // Register the declaration before later name and type lookups.
                     state.insert_root(root)?;
                 }
                 Declaration::Template(template) => Self::restore_template(template, source, state)?,
                 Declaration::Matrix(matrix) => Self::restore_matrix(matrix, source, state)?,
             }
         }
+        // Visit each `(owner, input, tokens)` from `&self.bindings` in its existing order.
         for (owner, input, tokens) in &self.bindings {
             state.budget.retain::<parser::BindingSyntax<'_>>(1)?;
+            // Copy the stable module and declaration identity under the retention budget.
             let owner = state.budget.copy_symbol(owner)?;
+            // Use the result of `thaw` for `tokens` and propagate any error.
             let tokens = thaw(source, tokens, &mut state.budget)?;
             alloc(state.bindings.insert(
                 owner,
@@ -375,15 +435,24 @@ impl Syntax {
         state: &mut State<'a, '_>,
     ) -> Result<(), E> {
         state.check_name(&template.root.owner)?;
+        // Reject the input when `state.templates.len() as u64` is at least
+        // `state.budget.expansion.definitions`.
         if state.templates.len() as u64 >= state.budget.expansion.definitions {
+            // Return the corresponding diagnostic because a finite-expansion allowance has been
+            // exhausted.
             return Err(error(ec::TPL_LIMIT, Some(template.root.location)));
         }
         state
             .budget
             .retain::<parser::ParameterSyntax<'_>>(template.parameters.len())?;
+        // Initialize `parameters` as an empty collection.
         let mut parameters = Vec::new();
+        // Reserve space for the next entries before extending the collection.
         grow(&mut parameters, template.parameters.len())?;
+        // Visit each `(name, phase, ty, default, location)` from `&template.parameters` in its
+        // existing order.
         for (name, phase, ty, default, location) in &template.parameters {
+            // Append the constructed entry to `parameters`.
             parameters.push(parser::ParameterSyntax {
                 name: spelling(source, *name)?,
                 phase: *phase,
@@ -392,8 +461,11 @@ impl Syntax {
                 location: *location,
             });
         }
+        // Copy the source declaration together with its original location and owned syntax.
         let root = state.budget.copy_root(&template.root)?;
+        // Use the result of `thaw` for `body` and propagate any error.
         let body = thaw(source, &template.body, &mut state.budget)?;
+        // Copy the stable module and declaration identity under the retention budget.
         let owner = state.budget.copy_symbol(&root.owner)?;
         alloc(state.templates.insert(
             owner,
@@ -416,16 +488,22 @@ impl Syntax {
         state
             .budget
             .retain::<(&str, Vec<Lex<'_>>)>(matrix.axes.len())?;
+        // Initialize `axes` as an empty collection.
         let mut axes = Vec::new();
+        // Reserve space for the next entries before extending the collection.
         grow(&mut axes, matrix.axes.len())?;
+        // Visit each `(name, tokens)` from `&matrix.axes` in its existing order.
         for (name, tokens) in &matrix.axes {
+            // Append the constructed entry to `axes`.
             axes.push((
                 spelling(source, *name)?,
                 thaw(source, tokens, &mut state.budget)?,
             ));
         }
         state.budget.retain::<MatrixSyntax<'_>>(1)?;
+        // Reserve space for the next entries before extending the collection.
         grow(&mut state.matrices, 1)?;
+        // Append the constructed entry to `state.matrices`.
         state.matrices.push(MatrixSyntax {
             root: state.budget.copy_root(&matrix.root)?,
             template: thaw(source, &matrix.template, &mut state.budget)?,
@@ -456,11 +534,18 @@ impl ExpressionCompilationCache {
         ),
         E,
     > {
+        // Build the next syntax generation separately so failed requests preserve the previous
+        // entries.
         let mut pending = OrderedMap::new();
+        // Start a fresh count of parsed, reused and rejected source entries for this run.
         let mut stats = ProjectCacheStats::default();
+        // Start a fresh count of the original bytes retained by the next cache generation.
         let mut bytes = 0_u64;
+        // Run the same graph, typing and lowering stages for this source parser.
         let result = compile_with_parser(captured, cancel, &mut |source, state| {
+            // Look up only an earlier syntax entry owned by this exact logical module.
             let previous = self.entries.get(source.module_id());
+            // Admit a hit only when both the exact original bytes and the parser’s policy match.
             let reusable = previous
                 .filter(|entry| {
                     // Exact equality defends stale entries and collisions; the hash is never sole authority.
@@ -480,21 +565,34 @@ impl ExpressionCompilationCache {
                             .iter()
                             .all(|r| r.owner.module().module_name() == source.module_id())
                 });
+            // Check both cache retention limits independently of compiler acceptance.
             let retain = (pending.len() as u64) < self.limits.source_units
                 && bytes
                     .checked_add(source.bytes().len() as u64)
                     .is_some_and(|n| n <= self.limits.source_bytes);
+            // Restore matching syntax when available and parse original bytes on a miss.
             let syntax = if let Some(syntax) = reusable {
+                // Accumulate the current change in the reused units.
                 stats.reused_units += 1;
+                // Rebind cached spans to this capture and replay the recorded parse charges.
                 syntax.restore(source, state)?;
                 Some(syntax.clone())
             } else {
+                // Accumulate the current change in the parsed units.
                 stats.parsed_units += 1;
+                // Accumulate the current change in the rejected entries.
                 stats.rejected_entries += u64::from(previous.is_some());
+                // Compute the before from `(state.budget.work, state.budget.bytes)`.
                 let before = (state.budget.work, state.budget.bytes);
+                // Run the ordinary parser for a miss under the same request controls.
                 parser::parse_source(source, state)?;
+                // Check `retain` before entering this path.
                 if retain {
+                    // Compute the accumulated or remaining work allowance from `state.budget.work -
+                    // before.0`.
                     let work = state.budget.work - before.0;
+                    // Record the storage debit so a later hit cannot evade the original parse
+                    // budget.
                     let retained = state.budget.bytes - before.1;
                     Some(alloc(Shared::try_new(Syntax::retain(
                         source, state, work, retained,
@@ -503,7 +601,9 @@ impl ExpressionCompilationCache {
                     None
                 }
             };
+            // Check `retain` before entering this path.
             if retain {
+                // Copy the text under the current request’s storage budget.
                 let key = state.budget.copy_text(source.module_id())?;
                 state.budget.retain::<Entry>(1)?;
                 alloc(pending.insert(
@@ -515,13 +615,18 @@ impl ExpressionCompilationCache {
                         syntax: syntax.ok_or_else(|| error(ec::EXP_LIMIT, None))?,
                     },
                 ))?;
+                // Accumulate the current change in the byte buffer for this step.
                 bytes += source.bytes().len() as u64;
             }
             Ok(())
         })?;
+        // Reject the input when `cancel` is cancelled.
         if cancel.is_cancelled() {
+            // Return the corresponding diagnostic because cancellation interrupted the request.
             return Err(error(ec::EXP_CANCELLED, None));
         }
+        // Publish the new generation after compilation succeeds and the final cancellation check
+        // passes.
         self.entries = pending;
         // This is the sole generation swap; all fallible work and cancellation checks precede it.
         self.source_bytes = bytes;

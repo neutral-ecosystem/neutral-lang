@@ -33,16 +33,24 @@
 //! product, generation and retention counters. Mode flags affect which policy is
 //! charged; restoring a flag never refunds work already consumed.
 
+// Bring the `super::nominal` definitions into this module’s scope.
 use super::nominal::{Resolver, Root, codes, graph};
 use super::{TypeExpr, parse_complete_type_fallible};
+// Bring the `crate::CapturedExpressionProject` definitions into this module’s scope.
 use crate::CapturedExpressionProject;
+// Bring the `crate::frontend::expression_codes as ec` definitions into this module’s scope.
 use crate::frontend::expression_codes as ec;
+// Bring the `crate::frontend` definitions into this module’s scope.
 use crate::frontend::{Token, TokenKind, lexer};
+// Bring the `neutral_core::allocation` definitions into this module’s scope.
 use neutral_core::allocation::{RetainCapacity, Shared as Arc, TryClone, boxed, copy_slice, text};
+// Bring the `neutral_core::ordered` definitions into this module’s scope.
 use neutral_core::ordered::{OrderedMap as BTreeMap, OrderedSet as BTreeSet};
+// Bring the `neutral_core` definitions into this module’s scope.
 use neutral_core::{
     ByteSpan, CancellationToken, SemanticDigest, SourceLocation, profile::V1_SOURCE_PROFILE,
 };
+// Bring the `neutral_ir::expression` definitions into this module’s scope.
 use neutral_ir::expression::{
     BinaryOperator as Op, Expression, ExpressionBody, ExpressionNode as N, MatchArm,
     SelectorSegment, UnaryOperator,
@@ -51,6 +59,7 @@ use neutral_ir::expression::{
     project::{ExpressionDeclaration, ExpressionProjectIr, ExpressionResourceFacts},
     templates::{ExpansionLimits, ParameterPhase, PublicTemplate, TemplateParameter},
 };
+// Bring the `neutral_ir` definitions into this module’s scope.
 use neutral_ir::{
     ExactNumber, LogicalModuleIdentity, ModuleSymbolIdentity,
     composition::{
@@ -62,6 +71,7 @@ use neutral_ir::{
     project_identity::IdentityLimits,
     project_interface::{ProjectPublicEdgeKind as Edge, ProjectPublicType as T},
 };
+// Bring the `neutral_semantics` definitions into this module’s scope.
 use neutral_semantics::{
     NormalizedBinding, SemanticLimits, derive_expression_resources_with_budget,
     normalize_binding_with_budget, prepare_expression_model,
@@ -70,6 +80,7 @@ use neutral_semantics::{
 pub(super) mod cache;
 /// Definition-scoped templates and finite matrices.
 mod expansion;
+// Connect the formatter module to this compiler stage.
 mod formatter;
 /// Complete producer assembly and shared static evaluation.
 mod lowering;
@@ -83,8 +94,10 @@ mod resolution;
 mod retention;
 /// Bounded original immutable-copy evidence after static normalization.
 mod source_reuse;
+// Bring the `parser` definitions into this module’s scope.
 use parser::{BindingSyntax, Lex, MatrixSyntax, TemplateSyntax};
 
+// Re-export the `formatter::format_expression_source` entry points through this module.
 pub use formatter::format_expression_source;
 
 /// Safe atomic successor compilation failure with checked original-byte occurrence.
@@ -99,6 +112,7 @@ impl ExpressionCompileFailure {
     /// Distinguishes cooperative cancellation without duplicating diagnostic spellings in hosts.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
+        // Set `self.code` from `= ec::EXP_CANCELLED`.
         self.code == ec::EXP_CANCELLED
     }
     /// Returns the explicitly selected successor whole-request schema.
@@ -118,10 +132,16 @@ fn evaluation_error(
     failure: neutral_semantics::EvaluationError,
     location: Option<SourceLocation>,
 ) -> E {
+    // Bring the `neutral_semantics::EvaluationError` definitions into this module’s scope.
     use neutral_semantics::EvaluationError;
     error(
+        // Select the rule for the current form of `failure`.
         match failure {
+            // Report that an expression resource allowance has been exhausted for the
+            // `EvaluationError::Limit` case.
             EvaluationError::Limit => ec::EXP_LIMIT,
+            // Report that cancellation interrupted the request for the `EvaluationError::Cancelled`
+            // case.
             EvaluationError::Cancelled => ec::EXP_CANCELLED,
             EvaluationError::Restriction => ec::EXP_RESTRICTION,
             other => other.code(),
@@ -132,10 +152,17 @@ fn evaluation_error(
 /// Preserves graph/nominal boundary failure classes under the successor source registry.
 fn composition_error(e: super::nominal::SemanticFailure) -> E {
     error(
+        // Select the rule for the current form of `e.code`.
         match e.code {
+            // Report that cancellation interrupted the request for the `codes::CANCELLED` case.
             codes::CANCELLED => ec::EXP_CANCELLED,
+            // Report that an expression resource allowance has been exhausted for the
+            // `codes::LIMIT` case.
             codes::LIMIT => ec::EXP_LIMIT,
+            // Report that the requested name cannot be resolved in the current scope for the
+            // `codes::PRIVATE_EXPOSURE` case.
             codes::PRIVATE_EXPOSURE => ec::EXP_NAME,
+            // Report that the source does not match the expression grammar for the `_` case.
             _ => ec::EXP_SYNTAX,
         },
         e.location,
@@ -147,6 +174,7 @@ fn alloc<T>(value: Result<T, neutral_core::allocation::AllocationError>) -> Resu
 }
 /// Reserves vector storage before insertion.
 fn grow<T>(values: &mut Vec<T>, count: usize) -> Result<(), E> {
+    // Reserve the required storage fallibly before writing into the collection.
     alloc(values.try_retain(count))
 }
 /// Builds a stable owner from already checked logical names.
@@ -199,6 +227,7 @@ impl Budget<'_> {
                 .work
                 .saturating_sub(self.work)
                 .min(if self.expanding {
+                    // Keep the remaining allowance at zero once its limit has been reached.
                     self.expansion.work.saturating_sub(self.expansion_work)
                 } else {
                     u64::MAX
@@ -225,17 +254,28 @@ impl Budget<'_> {
     }
     /// Charges before traversal and checks cancellation.
     fn charge(&mut self, count: u64) -> Result<(), E> {
+        // Reject the input when `self.cancel` is cancelled.
         if self.cancel.is_cancelled() {
+            // Return the corresponding diagnostic because cancellation interrupted the request.
             return Err(error(ec::EXP_CANCELLED, None));
         }
+        // Unpack the input into `Some(work)` before processing its components.
         let Some(work) = self.work.checked_add(count) else {
+            // Return the corresponding diagnostic because an expression resource allowance has been
+            // exhausted.
             return Err(error(ec::EXP_LIMIT, None));
         };
+        // Set `self.work` from `work`.
         self.work = work;
+        // Reject the input when `self.work` exceeds `self.expression.work`.
         if self.work > self.expression.work {
+            // Return the corresponding diagnostic because an expression resource allowance has been
+            // exhausted.
             return Err(error(ec::EXP_LIMIT, None));
         }
+        // Check `self.expanding` before entering this path.
         if self.expanding {
+            // Set `self.expansion_work` from `self`.
             self.expansion_work = self
                 .expansion_work
                 .checked_add(count)
@@ -246,21 +286,33 @@ impl Budget<'_> {
     }
     /// Charges retained storage independently from decoded result output bytes.
     fn bytes(&mut self, count: u64) -> Result<(), E> {
+        // Unpack the input into `Some(work)` before processing its components.
         let Some(work) = count.checked_add(1) else {
+            // Return the corresponding diagnostic because an expression resource allowance has been
+            // exhausted.
             return Err(error(ec::EXP_LIMIT, None));
         };
+        // Debit traversal work and observe cancellation before continuing.
         self.charge(work)?;
         self.storage(count)
     }
     /// Storage ceilings count bytes; fixed-size node construction counts visits, not Rust layout.
     fn storage(&mut self, count: u64) -> Result<(), E> {
+        // Unpack the input into `Some(bytes)` before processing its components.
         let Some(bytes) = self.bytes.checked_add(count) else {
+            // Return the corresponding diagnostic because an expression resource allowance has been
+            // exhausted.
             return Err(error(ec::EXP_LIMIT, None));
         };
+        // Set `self.bytes` from `bytes`.
         self.bytes = bytes;
+        // Reject the input when `self.bytes` exceeds `self.expression.retained_bytes`.
         if self.bytes > self.expression.retained_bytes {
+            // Return the corresponding diagnostic because an expression resource allowance has been
+            // exhausted.
             return Err(error(ec::EXP_LIMIT, None));
         }
+        // Check `self.expanding` before entering this path.
         if self.expanding {
             // Expansion scratch/copy retention accumulates even when it produces no final binding.
             self.expansion_retained = self
@@ -273,9 +325,13 @@ impl Budget<'_> {
     }
     /// Checks model byte multiplication before reserving typed storage.
     fn retain<T>(&mut self, count: usize) -> Result<(), E> {
+        // Unpack the input into `Some(bytes)` before processing its components.
         let Some(bytes) = (std::mem::size_of::<T>() as u64).checked_mul(count as u64) else {
+            // Return the corresponding diagnostic because an expression resource allowance has been
+            // exhausted.
             return Err(error(ec::EXP_LIMIT, None));
         };
+        // Debit traversal work and observe cancellation before continuing.
         self.charge(
             (count as u64)
                 .checked_add(1)
@@ -285,33 +341,52 @@ impl Budget<'_> {
     }
     /// Checks complete source tree occurrences before recursive descent.
     fn node(&mut self, depth: u64) -> Result<(), E> {
+        // Debit traversal work and observe cancellation before continuing.
         self.charge(1)?;
+        // Unpack the input into `Some(nodes)` before processing its components.
         let Some(nodes) = self.nodes.checked_add(1) else {
+            // Return the corresponding diagnostic because an expression resource allowance has been
+            // exhausted.
             return Err(error(ec::EXP_LIMIT, None));
         };
+        // Set `self.nodes` from `nodes`.
         self.nodes = nodes;
+        // Reject this case because an expression resource allowance has been exhausted.
         if self.nodes > self.expression.nodes || depth > self.expression.syntax_depth {
+            // Return the corresponding diagnostic because an expression resource allowance has been
+            // exhausted.
             return Err(error(ec::EXP_LIMIT, None));
         }
         self.retain::<Expression>(1)
     }
     /// Charges finite expansion work and retention without borrowing expression counters.
     fn expansion(&mut self, work: u64, bytes: u64) -> Result<(), E> {
+        // Debit traversal work and observe cancellation before continuing.
         self.charge(work)?;
+        // Check `!self.expanding` before entering this path.
         if !self.expanding {
+            // Set `self.expansion_work` from `self`.
             self.expansion_work = self
                 .expansion_work
                 .checked_add(work)
                 .ok_or_else(|| error(ec::TPL_LIMIT, None))?;
         }
+        // Unpack the input into `Some(expansion_bytes)` before processing its components.
         let Some(expansion_bytes) = self.expansion_bytes.checked_add(bytes) else {
+            // Return the corresponding diagnostic because a finite-expansion allowance has been
+            // exhausted.
             return Err(error(ec::TPL_LIMIT, None));
         };
+        // Set `self.expansion_bytes` from `expansion_bytes`.
         self.expansion_bytes = expansion_bytes;
+        // Check `self.expansion_work > self.expansion.work || self.expansion_bytes >
+        // self.expansion.retained_bytes` before entering this path.
         if self.expansion_work > self.expansion.work
             || self.expansion_bytes > self.expansion.retained_bytes
             || self.expansion_bytes > self.expansion.output_bytes
         {
+            // Return the corresponding diagnostic because a finite-expansion allowance has been
+            // exhausted.
             return Err(error(ec::TPL_LIMIT, None));
         }
         Ok(())
@@ -379,76 +454,121 @@ fn compile_with_parser<'a>(
     cancel: &'a CancellationToken,
     parse: &mut impl FnMut(&'a crate::CapturedProjectSource, &mut State<'a, 'a>) -> Result<(), E>,
 ) -> Result<Arc<ExpressionProjectIr>, E> {
+    // Create one request-local budget and validated graph for the complete compilation.
     let mut state = initial_state(captured, cancel)?;
+    // Collect every module’s syntax before resolving declarations that can reference one another.
     for source in captured.sources() {
+        // Use the injected parser to restore cached syntax or parse the original bytes.
         parse(source, &mut state)?;
     }
     // Establish the complete nominal namespace before any default or initializer needs it.
     state.budget.retain::<Root>(state.resolver.roots.len())?;
+    // Initialize `roots` as an empty collection.
     let mut roots = Vec::new();
+    // Reserve space for the next entries before extending the collection.
     grow(&mut roots, state.resolver.roots.len())?;
+    // Visit each `root` from `state.resolver.roots.values()` in its existing order.
     for root in state.resolver.roots.values() {
+        // Copy the source declaration together with its original location and owned syntax.
         roots.push(state.budget.copy_root(root)?);
     }
+    // Resolve source signatures after the complete declaration namespace is available.
     state
         .resolver
         .signatures(&roots)
         .map_err(composition_error)?;
+    // Check nominal scope before evaluating any closed record defaults.
     state.source_scope()?;
+    // Resolve defaults against complete signatures before mutating their contract bodies.
     state
         .resolver
         .source_defaults(&roots)
         .map_err(composition_error)?;
+    // Revalidate nominal contracts after defaults are attached.
     let scope = state.source_scope()?;
+    // Use the validated canonical definitions for every later nominal lookup.
     state.resolver.definitions = scope.into_sources();
     state
         .budget
         .retain::<ModuleSymbolIdentity>(state.templates.len())?;
+    // Initialize `owners` as an empty collection.
     let mut owners = Vec::new();
+    // Reserve space for the next entries before extending the collection.
     grow(&mut owners, state.templates.len())?;
+    // Visit each `owner` from `state.templates.keys()` in its existing order.
     for owner in state.templates.keys() {
+        // Copy the stable module and declaration identity under the retention budget.
         owners.push(state.budget.copy_symbol(owner)?);
     }
+    // Visit each `owner` from `owners` in its existing order.
     for owner in owners {
+        // Type each template in its definition scope, including unused private templates.
         state.template(&owner)?;
     }
+    // Materialize finite matrix bindings before resolving the complete binding set.
     state.expand_matrices()?;
     state
         .budget
         .retain::<ModuleSymbolIdentity>(state.bindings.len())?;
+    // Initialize `owners` as an empty collection.
     let mut owners = Vec::new();
+    // Reserve space for the next entries before extending the collection.
     grow(&mut owners, state.bindings.len())?;
+    // Visit each `owner` from `state.bindings.keys()` in its existing order.
     for owner in state.bindings.keys() {
+        // Copy the stable module and declaration identity under the retention budget.
         owners.push(state.budget.copy_symbol(owner)?);
     }
+    // Visit each `owner` from `&owners` in its existing order.
     for owner in &owners {
+        // Resolve the target binding before any caller consumes its body.
         state.ensure_binding(owner)?;
     }
+    // Assemble full producer sections for independent shared semantic preparation.
     let ir = state.assemble(false, None)?;
     // Shared all-branch validation precedes selected static normalization, including unused arguments.
     let model = state.prepare_model(ir)?;
+    // Validate deferred static arguments after all their referenced bindings have been typed.
     for (root, argument) in std::mem::take(&mut state.pending_static) {
+        // Check `state .in_expansion(|state| state.static_value(&root, &argument))? .is_none()`
+        // before entering this path.
         if state
             .in_expansion(|state| state.static_value(&root, &argument))?
             .is_none()
         {
+            // Return the corresponding diagnostic because the template argument violates its type
+            // or phase contract.
             return Err(error(ec::TPL_TYPE, Some(root.location)));
         }
     }
+    // Stage normalized bodies so every evaluation sees the same complete typed model.
     let mut normalized = BTreeMap::new();
+    // Visit each `owner` from `owners` in its existing order.
     for owner in owners {
+        // Debit traversal work and observe cancellation before continuing.
         state.budget.charge(1)?;
+        // Compute the original source identity and byte span from
+        // `state.resolver.roots.get(&owner).map(|r| r.location)`.
         let location = state.resolver.roots.get(&owner).map(|r| r.location);
+        // Derive `body` based on the variant of `state.normalize(&model, &owner, location)?`.
         let body = match state.normalize(&model, &owner, location)? {
+            // Retain a closed value when evaluation can complete at compile time.
             NormalizedBinding::Value(v) => ExpressionBody::Value(v),
+            // Keep the typed deferred body when runtime inputs or outputs are still required.
             NormalizedBinding::Residual(body) => body,
         };
         alloc(normalized.insert(owner, body))?;
     }
+    // Replace all typed bodies together after ready and deferred results have been classified.
     state.bodies = normalized;
+    // Reassemble from normalized bodies before deriving authoritative producer facts and
+    // identities.
     let mut ir = state.assemble(false, None)?;
+    // Snapshot the work and storage allowances still available to the next operation.
     let mut remaining = state.budget.remaining();
+    // Keep the starting allowance so this operation can debit the amount it consumes.
     let before = remaining;
+    // Derive expression counts and depths from the actual final retained sections.
     ir.expression_resources = derive_expression_resources_with_budget(
         &ir,
         state.semantic_limits(),
@@ -456,7 +576,9 @@ fn compile_with_parser<'a>(
         cancel,
     )
     .map_err(|e| error(e.code(), None))?;
+    // Charge the parent request for the allowance consumed by the nested operation.
     state.budget.debit(before, remaining)?;
+    // Hash the canonical public interface using the frozen identity profile.
     ir.interface_digest = SemanticDigest::from_raw_bytes(
         neutral_ir::project_identity::expression_interface(
             &ir,
@@ -468,6 +590,7 @@ fn compile_with_parser<'a>(
         )
         .map_err(|_| {
             error(
+                // Handle the case where `cancel` is cancelled.
                 if cancel.is_cancelled() {
                     ec::EXP_CANCELLED
                 } else {
@@ -480,9 +603,11 @@ fn compile_with_parser<'a>(
         .as_bytes(),
     );
     state.budget.retain::<ExpressionProjectIr>(1)?;
+    // Use the result of `alloc` for `authority` and propagate any error.
     let authority = alloc(Arc::try_new(ir))?;
     // Shared allocation can inject cancellation too; charge/poll before making the completed root observable.
     state.budget.charge(1)?;
+    // Return the completed `authority` to the caller.
     Ok(authority)
 }
 
@@ -491,6 +616,7 @@ fn initial_state<'a>(
     captured: &'a CapturedExpressionProject,
     cancel: &'a CancellationToken,
 ) -> Result<State<'a, 'a>, E> {
+    // Unpack the input into `graph` before processing its components.
     let graph =
         graph::build_expression(&captured.composition, cancel).map_err(composition_error)?;
     Ok(State {
@@ -544,8 +670,11 @@ impl State<'_, '_> {
         &mut self,
         operation: impl FnOnce(&mut Self) -> Result<R, E>,
     ) -> Result<R, E> {
+        // Use `self.budget.expanding` as the previous.
         let previous = self.budget.expanding;
+        // Set `self.budget.expanding` from `true`.
         self.budget.expanding = true;
+        // Compute the output of this step from `operation(self)`.
         let result = operation(self);
         // Restore nesting mode on returned errors too; accumulated charges remain consumed.
         self.budget.expanding = previous;
@@ -566,6 +695,7 @@ impl State<'_, '_> {
     /// Retains one checked source root under complete declaration controls.
     fn insert_root(&mut self, root: Root) -> Result<(), E> {
         self.check_name(&root.owner)?;
+        // Check `self.resolver.roots.len() as u64` before entering this path.
         if self.resolver.roots.len() as u64
             >= self
                 .captured
@@ -574,6 +704,8 @@ impl State<'_, '_> {
                 .declarations
                 .min(self.budget.expression.bindings)
         {
+            // Return the corresponding diagnostic because an expression resource allowance has been
+            // exhausted.
             return Err(error(ec::EXP_LIMIT, Some(root.location)));
         }
         alloc(
@@ -585,6 +717,7 @@ impl State<'_, '_> {
     }
     /// Projects independent source/nominal/expression/expansion ceilings for shared validation.
     fn semantic_limits(&self) -> SemanticLimits {
+        // Derive `cap` from `self.captured.limits().values()`.
         let cap = self.captured.limits().values();
         SemanticLimits {
             project: ProjectLimits {
@@ -604,6 +737,7 @@ impl State<'_, '_> {
     }
     /// Preflights and charges every retained subtree copy.
     fn clone_expression(&mut self, e: &Expression) -> Result<Expression, E> {
+        // Copy the typed expression and charge for every retained subtree.
         self.budget.copy_expression(e)
     }
 }

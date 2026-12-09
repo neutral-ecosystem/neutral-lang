@@ -14,19 +14,27 @@
 //! boundaries map them to public codes. Exports expose complete compilation,
 //! syntax-cache and formatting while keeping parsed state inside the compiler.
 
+// Bring the `neutral_core::ByteSpan` definitions into this module’s scope.
 use neutral_core::ByteSpan;
 
+// Connect the expression codes module to this compiler stage.
 pub(crate) mod expression_codes;
+// Connect the graph syntax module to this compiler stage.
 mod graph_syntax;
+// Connect the lexer module to this compiler stage.
 mod lexer;
+// Connect the project semantics module to this compiler stage.
 mod project_semantics;
 
+// Re-export the `project_semantics` entry points through this module.
 pub use project_semantics::{
     ExpressionCompilationCache, ExpressionCompileFailure, ProjectCacheLimits, ProjectCacheStats,
     compile_expression_project, format_expression_source,
 };
 
+// Re-export the `graph_syntax::scan_graph_source_bounded` entry points through this module.
 pub(crate) use graph_syntax::scan_graph_source_bounded;
+// Re-export the `graph_syntax` entry points through this module.
 pub(crate) use graph_syntax::{GraphSourceSyntax, GraphSyntaxErrorKind};
 
 /// Raw lexing result with nonsemantic trivia kept separate from parser tokens.
@@ -70,7 +78,9 @@ struct Token {
 impl neutral_core::allocation::TryClone for Token {
     /// Copies owned token spellings fallibly; punctuation and source spans never allocate.
     fn try_clone(&self) -> Result<Self, neutral_core::allocation::AllocationError> {
+        // Derive `kind` based on the variant of `&self.kind`.
         let kind = match &self.kind {
+            // Copy the owned data through the fallible allocation interface.
             TokenKind::Identifier(s) => TokenKind::Identifier(s.try_clone()?),
             TokenKind::ProtectedName(s) => TokenKind::ProtectedName(s.try_clone()?),
             TokenKind::Number(s) => TokenKind::Number(s.try_clone()?),
@@ -292,4 +302,5 @@ fn span(start: usize, end: usize) -> ByteSpan {
 
 #[cfg(test)]
 #[path = "../../tests/frontend/mod.rs"]
+// Connect the tests module to this compiler stage.
 mod tests;

@@ -15,20 +15,33 @@
 //! nominal helpers additionally charge their contract traversal and copy work.
 //! Private failures preserve safe codes/locations for the enclosing expression adapter.
 
+// Connect the source syntax before semantic validation module to this compiler stage.
 pub(super) mod syntax;
+// Bring the `syntax` definitions into this module’s scope.
 use syntax::{parse_name, parse_reference, split};
+// Connect the codes module to this compiler stage.
 pub(super) mod codes;
+// Connect the companions module to this compiler stage.
 pub(super) mod companions;
+// Connect the checked graph of logical imports module to this compiler stage.
 pub(super) mod graph;
+// Connect the resolver module to this compiler stage.
 mod resolver;
 
 use super::{TypeExpr, parse_complete_type_fallible};
+// Bring the `crate::CapturedCompositionProject` definitions into this module’s scope.
 use crate::CapturedCompositionProject;
+// Bring the `crate::frontend` definitions into this module’s scope.
 use crate::frontend::{Token, TokenKind};
+// Bring the `neutral_core::allocation::RetainCapacity` definitions into this module’s scope.
 use neutral_core::allocation::RetainCapacity;
+// Bring the `neutral_core::allocation` definitions into this module’s scope.
 use neutral_core::allocation::{TryClone, boxed, text};
+// Bring the `neutral_core::ordered::OrderedMap as BTreeMap` definitions into this module’s scope.
 use neutral_core::ordered::OrderedMap as BTreeMap;
+// Bring the `neutral_core` definitions into this module’s scope.
 use neutral_core::{ByteSpan, CancellationToken, SourceLocation, profile::V1_SOURCE_PROFILE};
+// Bring the `neutral_ir` definitions into this module’s scope.
 use neutral_ir::{
     ExactNumber, LogicalModuleIdentity, ModuleSymbolIdentity,
     composition::{
@@ -40,6 +53,8 @@ use neutral_ir::{
     project::PROJECT_MAX_DEPTH,
     project_interface::ProjectPublicType as T,
 };
+// Bring the `neutral_vocabulary::composition::CompositionError` definitions into this module’s
+// scope.
 use neutral_vocabulary::composition::CompositionError;
 
 /// Private error envelope shared by current nominal/default resolution.
@@ -109,16 +124,25 @@ pub(super) struct Resolver<'a> {
 /// Keeps resource/cancellation failures distinct without retaining hostile payload text.
 fn contract(e: &CompositionError, location: Option<SourceLocation>) -> E {
     fail(
+        // Select the rule for the current form of `e`.
         match e {
+            // Report that cancellation interrupted this compiler pass for the
+            // `CompositionError::Cancelled` case.
             CompositionError::Cancelled => codes::CANCELLED,
             CompositionError::Limit
             | CompositionError::Allocation
+            // Report that the current pass exceeded its resource allowance for the `|
+            // CompositionError::InvalidLimits` case.
             | CompositionError::InvalidLimits => codes::LIMIT,
+            // Report that the requested declaration would expose a private type for the
+            // `CompositionError::PrivateType` case.
             CompositionError::PrivateType => codes::PRIVATE_EXPOSURE,
             CompositionError::EmbeddedCycle => codes::EMBEDDED_CYCLE,
             CompositionError::InvalidRestrictions | CompositionError::DuplicateChoice => {
                 codes::RESTRICTION_VIOLATION
             }
+            // Report that the source value is incompatible with its nominal contract for the `_`
+            // case.
             _ => codes::INCOMPATIBLE_VALUE,
         },
         location,

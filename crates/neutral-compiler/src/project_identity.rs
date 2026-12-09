@@ -15,8 +15,11 @@
 //! than authenticating a producer or granting access to an external source.
 
 use crate::{CapturedInputs, CapturedProjectSource, CapturedProjectVocabulary};
+// Bring the `neutral_core::CancellationToken` definitions into this module’s scope.
 use neutral_core::CancellationToken;
+// Bring the `neutral_core::allocation::RetainCapacity` definitions into this module’s scope.
 use neutral_core::allocation::RetainCapacity;
+// Bring the `neutral_ir::project_identity` definitions into this module’s scope.
 use neutral_ir::project_identity::{
     CapturedIdentitySource, CapturedIdentityVocabulary, IdentityError, IdentityLimits,
     MAX_TRANSCRIPT_NODES,
@@ -28,6 +31,7 @@ impl CapturedInputs {
     pub fn identity_capture_limits(
         &self,
     ) -> [u64; neutral_ir::project_identity::CAPTURE_LIMIT_TAGS.len()] {
+        // Derive `value` from `self.limits().values()`.
         let value = self.limits().values();
         [
             value.total_source_bytes,
@@ -61,7 +65,9 @@ pub(crate) fn capture_facts<'a>(
     limits: IdentityLimits,
     cancellation: &CancellationToken,
 ) -> Result<CaptureFacts<'a>, IdentityError> {
+    // Reject the input when `cancellation` is cancelled.
     if cancellation.is_cancelled() {
+        // Return the corresponding diagnostic because cancellation interrupted the request.
         return Err(IdentityError::Cancelled);
     }
     if limits.bytes == 0
@@ -69,17 +75,24 @@ pub(crate) fn capture_facts<'a>(
         || captured_sources.len() as u64 > limits.nodes.min(MAX_TRANSCRIPT_NODES)
         || captured_vocabularies.len() as u64 > limits.nodes.min(MAX_TRANSCRIPT_NODES)
     {
+        // Return the corresponding diagnostic because an applicable validation or allocation limit
+        // has been exceeded.
         return Err(IdentityError::Limit);
     }
+    // Initialize `sources` as an empty collection.
     let mut sources = Vec::new();
     // Reserve projection slots only; immutable source storage is never copied into this buffer.
     sources
         .try_retain(captured_sources.len())
         .map_err(|_| IdentityError::Limit)?;
+    // Visit each `source` from `captured_sources` in its existing order.
     for source in captured_sources {
+        // Reject the input when `cancellation` is cancelled.
         if cancellation.is_cancelled() {
+            // Return the corresponding diagnostic because cancellation interrupted the request.
             return Err(IdentityError::Cancelled);
         }
+        // Append the constructed entry to `sources`.
         sources.push(CapturedIdentitySource {
             module: source.module_id(),
             source_id: source.source_id(),
@@ -87,15 +100,21 @@ pub(crate) fn capture_facts<'a>(
             byte_len: source.bytes().len() as u64,
         });
     }
+    // Initialize `vocabularies` as an empty collection.
     let mut vocabularies = Vec::new();
     vocabularies
         .try_retain(captured_vocabularies.len())
         .map_err(|_| IdentityError::Limit)?;
+    // Visit each `vocabulary` from `captured_vocabularies` in its existing order.
     for vocabulary in captured_vocabularies {
+        // Reject the input when `cancellation` is cancelled.
         if cancellation.is_cancelled() {
+            // Return the corresponding diagnostic because cancellation interrupted the request.
             return Err(IdentityError::Cancelled);
         }
+        // Compute the exact vocabulary revision and byte digest from `vocabulary.lock()`.
         let lock = vocabulary.lock();
+        // Append the constructed entry to `vocabularies`.
         vocabularies.push(CapturedIdentityVocabulary {
             identity: lock.identity(),
             version: lock.version(),

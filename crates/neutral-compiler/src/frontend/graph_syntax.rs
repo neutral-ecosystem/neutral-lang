@@ -14,12 +14,16 @@
 //! that an imported module exists or is visible to the consuming declaration.
 
 use super::{Token, TokenKind, lexer};
+// Bring the `crate::language` definitions into this module’s scope.
 use crate::language::{graph_names, names};
+// Bring the `neutral_core::allocation::RetainCapacity` definitions into this module’s scope.
 use neutral_core::allocation::RetainCapacity;
+// Bring the `neutral_core` definitions into this module’s scope.
 use neutral_core::{ByteSpan, CancellationToken, allocation::text, profile::V1_SOURCE_PROFILE};
 
 #[cfg(test)]
 #[path = "../../tests/frontend/graph_syntax.rs"]
+// Connect the tests module to this compiler stage.
 mod tests;
 
 /// Source sections advance monotonically; later sections cannot reopen earlier ones.
@@ -97,6 +101,7 @@ pub(crate) fn scan_graph_source_bounded(
     string_bytes: usize,
     cancel: Option<&CancellationToken>,
 ) -> Result<GraphSourceSyntax, GraphSyntaxError> {
+    // Unpack the input into `lexed` before processing its components.
     let lexed =
         lexer::lex_bounded(bytes, string_bytes, cancel).map_err(|error| GraphSyntaxError {
             kind: if matches!(error.kind, super::FrontendErrorKind::RecordLimitExceeded) {
@@ -108,30 +113,39 @@ pub(crate) fn scan_graph_source_bounded(
             },
             span: error.span,
         })?;
+    // Assemble the output of this step from the following inputs.
     let mut result = GraphSourceSyntax {
         header_span: span(0, 0),
         imports: Vec::new(),
         vocabulary_aliases: Vec::new(),
     };
+    // Compute the phase from `SourcePhase::LanguageHeader`.
     let mut phase = SourcePhase::LanguageHeader;
     // Once declarations begin, later lines cannot reopen the import section.
     let mut start = 0_usize;
+    // Visit each `(index, token)` from `lexed.tokens.iter().enumerate()` in its existing order.
     for (index, token) in lexed.tokens.iter().enumerate() {
+        // Check `cancel.is_some_and(CancellationToken::is_cancelled)` before entering this path.
         if cancel.is_some_and(CancellationToken::is_cancelled) {
             return Err(retention(token.span));
         }
+        // Check `!matches!(` before entering this path.
         if !matches!(
             token.kind,
             TokenKind::PhysicalLineEnd(_) | TokenKind::EndOfFile
         ) {
             continue;
         }
+        // Borrow `lexed.tokens[start..index]` for use as the line.
         let line = &lexed.tokens[start..index];
+        // Handle the case where `line` is not empty.
         if !line.is_empty() {
             scan_line(line, expected_module, import_limit, &mut phase, &mut result)?;
         }
+        // Set `start` from `index + 1`.
         start = index + 1;
     }
+    // Check `matches!(` before entering this path.
     if matches!(
         phase,
         SourcePhase::LanguageHeader | SourcePhase::ModuleHeader
@@ -141,6 +155,7 @@ pub(crate) fn scan_graph_source_bounded(
             span: span(bytes.len(), bytes.len()),
         });
     }
+    // Return the completed `result` to the caller.
     Ok(result)
 }
 
@@ -152,7 +167,9 @@ fn scan_line(
     phase: &mut SourcePhase,
     result: &mut GraphSourceSyntax,
 ) -> Result<(), GraphSyntaxError> {
+    // Compute the line span from `token_span(line)`.
     let line_span = token_span(line);
+    // Handle the case where `*phase` equals `SourcePhase::LanguageHeader`.
     if *phase == SourcePhase::LanguageHeader {
         if !matches!(line, [Token { kind: TokenKind::Neu, .. }, Token { kind: TokenKind::StringLiteral(value), .. }] if !value.had_escape && value.value == V1_SOURCE_PROFILE)
         {
@@ -161,20 +178,25 @@ fn scan_line(
         *phase = SourcePhase::ModuleHeader;
         return Ok(());
     }
+    // Handle the case where `*phase` equals `SourcePhase::ModuleHeader`.
     if *phase == SourcePhase::ModuleHeader {
         if !matches!(line[0].kind, TokenKind::Module)
             || parse_module_name(&line[1..])?.as_deref() != Some(expected_module)
         {
             return Err(invalid(line_span));
         }
+        // Set `result.header_span` from `line_span`.
         result.header_span = line_span;
         *phase = SourcePhase::VocabularyUses;
         return Ok(());
     }
+    // Check `matches!(line[0].kind, TokenKind::Use)` before entering this path.
     if matches!(line[0].kind, TokenKind::Use) {
+        // Handle the case where `*phase` differs from `SourcePhase::VocabularyUses`.
         if *phase != SourcePhase::VocabularyUses {
             return Err(invalid(line_span));
         }
+        // Match the complete token sequence before reading its required components.
         let [
             _,
             Token {
@@ -189,6 +211,7 @@ fn scan_line(
                 kind: TokenKind::Identifier(alias),
                 ..
             },
+            // Set `]` from `line`.
         ] = line
         else {
             return Err(invalid(line_span));
@@ -216,6 +239,8 @@ fn scan_line(
             .push(text(alias).map_err(|_| retention(line_span))?);
         return Ok(());
     }
+    // Check `matches!(&line[0].kind, TokenKind::Identifier(word) if word == graph_names::PUBLIC)
+    // && line .get(1)` before entering this path.
     if matches!(&line[0].kind, TokenKind::Identifier(word) if word == graph_names::PUBLIC)
         && line
             .get(1)
@@ -226,12 +251,18 @@ fn scan_line(
             span: line_span,
         });
     }
+    // Handle the case where `matches!(&line[0].kind, TokenKind::Identifier(word) if word` equals
+    // `graph_names::IMPORT)`.
     if matches!(&line[0].kind, TokenKind::Identifier(word) if word == graph_names::IMPORT) {
+        // Handle the case where `*phase` equals `SourcePhase::Declarations`.
         if *phase == SourcePhase::Declarations {
             return Err(invalid(line_span));
         }
         *phase = SourcePhase::Imports;
+        // Read the complete import target and mandatory local alias.
         let parsed = parse_import(line)?;
+        // Handle the case where `u64::try_from(result.imports.len()).unwrap_or(u64::MAX)` is at
+        // least `import_limit`.
         if u64::try_from(result.imports.len()).unwrap_or(u64::MAX) >= import_limit {
             return Err(GraphSyntaxError {
                 kind: GraphSyntaxErrorKind::LimitExceeded,
@@ -242,9 +273,12 @@ fn scan_line(
             .imports
             .try_retain(1)
             .map_err(|_| retention(line_span))?;
+        // Append `parsed` to `result.imports` in the current order.
         result.imports.push(parsed);
         return Ok(());
     }
+    // Check `matches!(line[0].kind, TokenKind::Module | TokenKind::Neu)` before entering this
+    // path.
     if matches!(line[0].kind, TokenKind::Module | TokenKind::Neu) {
         return Err(invalid(line_span));
     }
@@ -254,10 +288,13 @@ fn scan_line(
 
 /// Parses one exact aliased import statement from already lexed tokens.
 fn parse_import(line: &[Token]) -> Result<GraphImport, GraphSyntaxError> {
+    // Compute the line span from `token_span(line)`.
     let line_span = token_span(line);
+    // Handle the case where `line.len()` is below `4`.
     if line.len() < 4 {
         return Err(invalid(line_span));
     }
+    // Check `line.get(1).is_some_and(|token|` before entering this path.
     if line.get(1).is_some_and(|token| {
         matches!(
             token.kind,
@@ -269,11 +306,16 @@ fn parse_import(line: &[Token]) -> Result<GraphImport, GraphSyntaxError> {
             span: line_span,
         });
     }
+    // Use `2_usize` as the end.
     let mut end = 2_usize;
+    // Continue consuming qualified module segments separated by `::`.
     while end + 1 < line.len() && matches!(line[end].kind, TokenKind::DoubleColon) {
+        // Advance `end` past the consumed input.
         end += 2;
     }
+    // Use the result of `parse_module_name` for `target` and propagate any error.
     let target = parse_module_name(&line[1..end])?.ok_or_else(|| invalid(line_span))?;
+    // Match the complete token sequence before reading its required components.
     let [
         Token {
             kind: TokenKind::Identifier(as_word),
@@ -283,10 +325,12 @@ fn parse_import(line: &[Token]) -> Result<GraphImport, GraphSyntaxError> {
             kind: TokenKind::Identifier(alias),
             ..
         },
+        // Set `]` from `&line[end..]`.
     ] = &line[end..]
     else {
         return Err(invalid(line_span));
     };
+    // Check `as_word != graph_names::AS || !valid_graph_name(alias)` before entering this path.
     if as_word != graph_names::AS || !valid_graph_name(alias) {
         return Err(invalid(line_span));
     }
@@ -299,15 +343,23 @@ fn parse_import(line: &[Token]) -> Result<GraphImport, GraphSyntaxError> {
 
 /// Reads a qualified module ID from alternating name and `::` tokens.
 fn parse_module_name(tokens: &[Token]) -> Result<Option<String>, GraphSyntaxError> {
+    // Check `tokens.is_empty() || tokens.len().is_multiple_of(2)` before entering this path.
     if tokens.is_empty() || tokens.len().is_multiple_of(2) {
+        // Return the completed `None` to the caller.
         return Ok(None);
     }
+    // Initialize `result` as an empty collection.
     let mut result = String::new();
+    // Visit each `(index, token)` from `tokens.iter().enumerate()` in its existing order.
     for (index, token) in tokens.iter().enumerate() {
+        // Handle the case where `index % 2` equals `0`.
         if index % 2 == 0 {
+            // Unpack the input into `TokenKind::Identifier(name)` before processing its components.
             let TokenKind::Identifier(name) = &token.kind else {
+                // Return the completed `None` to the caller.
                 return Ok(None);
             };
+            // Check `!valid_graph_name(name)` before entering this path.
             if !valid_graph_name(name) {
                 return Ok(None);
             }
@@ -316,8 +368,10 @@ fn parse_module_name(tokens: &[Token]) -> Result<Option<String>, GraphSyntaxErro
                 .map_err(|_| retention(token.span))?;
             result.push_str(name);
         } else if !matches!(token.kind, TokenKind::DoubleColon) {
+            // Return the completed `None` to the caller.
             return Ok(None);
         } else {
+            // Reserve the required storage fallibly before writing into the collection.
             result.try_retain(2).map_err(|_| retention(token.span))?;
             result.push_str("::");
         }
@@ -328,7 +382,9 @@ fn parse_module_name(tokens: &[Token]) -> Result<Option<String>, GraphSyntaxErro
 /// Applies MODULE-GRAPH's letter-leading underscore segments and excludes language keywords.
 /// Capture's envelope predicate is broader; accepting an ID there does not validate graph syntax.
 fn valid_graph_name(value: &str) -> bool {
+    // Separate top-level members while preserving nested groups and source order.
     value.split('_').all(|part| {
+        // Compute the byte buffer for this step from `part.bytes()`.
         let mut bytes = part.bytes();
         bytes.next().is_some_and(|byte| byte.is_ascii_lowercase())
             && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
@@ -341,18 +397,23 @@ fn valid_graph_name(value: &str) -> bool {
 
 /// Classifies an unsupported symbol on an import line as a forbidden form.
 fn forbidden_line_at(bytes: &[u8], offset: u64) -> bool {
+    // Convert the end to the representation this operation requires.
     let end = usize::try_from(offset)
         .unwrap_or(bytes.len())
         .min(bytes.len());
+    // Compute the start from `bytes[..end]`.
     let start = bytes[..end]
         .iter()
         .rposition(|byte| matches!(byte, b'\n' | b'\r'))
         .map_or(0, |index| index + 1);
+    // Borrow `bytes[start..end]` for use as the prefix.
     let prefix = &bytes[start..end];
+    // Use `prefix` as the first.
     let first = prefix
         .iter()
         .position(|byte| !matches!(byte, b' ' | b'\t'))
         .unwrap_or(prefix.len());
+    // Borrow `prefix[first..]` for use as the prefix.
     let prefix = &prefix[first..];
     prefix.starts_with(graph_names::IMPORT.as_bytes())
         || prefix

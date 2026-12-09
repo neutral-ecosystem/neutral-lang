@@ -15,7 +15,9 @@
 //! Resource mapping preserves cancellation and the tighter active expansion policy.
 
 use super::{Budget, E, Expression, ModuleSymbolIdentity, T, TryClone, V, alloc, error};
+// Bring the `crate::frontend::expression_codes as ec` definitions into this module’s scope.
 use crate::frontend::expression_codes as ec;
+// Bring the `neutral_ir::expression` definitions into this module’s scope.
 use neutral_ir::expression::{ExpressionInspection, ExpressionShapeError};
 
 impl Budget<'_> {
@@ -25,6 +27,7 @@ impl Budget<'_> {
         ty: &crate::frontend::project_semantics::TypeExpr,
     ) -> Result<crate::frontend::project_semantics::TypeExpr, E> {
         self.charge_syntax_type(ty)?;
+        // Copy the owned data through the fallible allocation interface.
         alloc(ty.try_clone())
     }
 
@@ -33,11 +36,15 @@ impl Budget<'_> {
         &mut self,
         ty: &crate::frontend::project_semantics::TypeExpr,
     ) -> Result<(), E> {
+        // Bring the `crate::frontend::project_semantics::TypeExpr` definitions into this module’s
+        // scope.
         use crate::frontend::project_semantics::TypeExpr;
         self.retain::<TypeExpr>(1)?;
+        // Select the rule for the current form of `ty`.
         match ty {
             TypeExpr::Nominal(alias, name, _) => {
                 self.bytes(name.len() as u64)?;
+                // Use the alias when `alias` supplies it.
                 if let Some(alias) = alias {
                     self.bytes(alias.len() as u64)?;
                 }
@@ -52,6 +59,7 @@ impl Budget<'_> {
 
     /// Root retention includes tokens and types, not only its identity header.
     pub(super) fn copy_root(&mut self, root: &super::Root) -> Result<super::Root, E> {
+        // Bring the `crate::frontend::TokenKind` definitions into this module’s scope.
         use crate::frontend::TokenKind;
         self.retain::<super::Root>(1)?;
         self.bytes(
@@ -59,16 +67,20 @@ impl Budget<'_> {
                 + root.owner.module().module_name().len()
                 + root.owner.declaration_name().len()) as u64,
         )?;
+        // Use the resolved or expected type when `&root.ty` supplies it.
         if let Some(ty) = &root.ty {
             self.charge_syntax_type(ty)?;
         }
         self.retain::<(String, crate::frontend::project_semantics::TypeExpr)>(root.fields.len())?;
+        // Visit each `(name, ty)` from `&root.fields` in its existing order.
         for (name, ty) in &root.fields {
             self.bytes(name.len() as u64)?;
             self.charge_syntax_type(ty)?;
         }
         self.retain::<crate::frontend::Token>(root.tokens.len())?;
+        // Visit each `token` from `&root.tokens` in its existing order.
         for token in &root.tokens {
+            // Select the rule for the current form of `&token.kind`.
             match &token.kind {
                 TokenKind::Identifier(s) | TokenKind::ProtectedName(s) | TokenKind::Number(s) => {
                     self.bytes(s.len() as u64)?;
@@ -77,6 +89,7 @@ impl Budget<'_> {
                 _ => {}
             }
         }
+        // Copy the owned data through the fallible allocation interface.
         alloc(root.try_clone())
     }
 
@@ -91,15 +104,18 @@ impl Budget<'_> {
     /// Cancellation keeps its own diagnostic when a nested retention boundary fails.
     pub(super) fn resource_error(&self) -> E {
         error(
+            // Handle the case where `self.cancel` is cancelled.
             if self.cancel.is_cancelled() {
                 ec::EXP_CANCELLED
             } else if self.expanding
                 && (self.expansion.work.saturating_sub(self.expansion_work)
+                    // Keep the remaining allowance at zero once its limit has been reached.
                     < self.expression.work.saturating_sub(self.work)
                     || self
                         .expansion
                         .retained_bytes
                         .saturating_sub(self.expansion_retained)
+                        // Keep the remaining allowance at zero once its limit has been reached.
                         < self.expression.retained_bytes.saturating_sub(self.bytes))
             {
                 ec::TPL_LIMIT
@@ -116,7 +132,9 @@ impl Budget<'_> {
         project: neutral_ir::project::ProjectLimits,
         mut policy: neutral_ir::composition::project::CompositionPolicy,
     ) -> Result<neutral_ir::composition::CompositionBody, E> {
+        // Snapshot the work and storage allowances still available to the next operation.
         policy.work = policy.work.min(self.remaining().work);
+        // Assemble the inspected from the following inputs.
         let inspected = neutral_ir::composition::project::inspect_composition_bodies(
             [body],
             project,
@@ -124,6 +142,7 @@ impl Budget<'_> {
             self.cancel,
         )
         .map_err(|_| self.resource_error())?;
+        // Debit traversal work and observe cancellation before continuing.
         self.charge(
             inspected
                 .work
@@ -131,6 +150,7 @@ impl Budget<'_> {
                 .ok_or_else(|| error(ec::EXP_LIMIT, None))?,
         )?;
         self.storage(inspected.retained_bytes)?;
+        // Copy the owned data through the fallible allocation interface.
         alloc(body.try_clone())
     }
     /// Text retention and copying pay proportional UTF-8 work before allocation.
@@ -148,11 +168,13 @@ impl Budget<'_> {
                 + owner.module().module_name().len()
                 + owner.declaration_name().len()) as u64,
         )?;
+        // Copy the owned data through the fallible allocation interface.
         alloc(owner.try_clone())
     }
 
     /// Shared borrowed inspection charges both traversal and the ensuing bounded clone.
     fn pay(&mut self, cost: Result<ExpressionInspection, ExpressionShapeError>) -> Result<(), E> {
+        // Use the result of `map_err` for `cost` and propagate any error.
         let cost = cost.map_err(|_| self.resource_error())?;
         // Cover inspection and ensuing retention work; a copy is not free just because shape was checked.
         self.charge(
@@ -179,6 +201,7 @@ impl Budget<'_> {
 
     /// Copies complete materialized payloads under the same independent bounds.
     pub(super) fn copy_value(&mut self, value: &V) -> Result<V, E> {
+        // Snapshot the work and storage allowances still available to the next operation.
         let limits = self.remaining();
         self.pay(neutral_ir::expression::inspect_expression_value_retention(
             value,
@@ -196,6 +219,7 @@ impl Budget<'_> {
             self.remaining(),
             self.cancel,
         ))?;
+        // Copy the owned data through the fallible allocation interface.
         alloc(ty.try_clone())
     }
 }

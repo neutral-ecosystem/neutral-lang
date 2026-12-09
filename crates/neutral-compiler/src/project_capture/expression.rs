@@ -18,15 +18,19 @@ use super::{
     CapturedProjectSource, CapturedProjectVocabulary, CompositionCaptureFailure,
     ProjectCaptureError, ProjectCaptureLimits, ProjectCaptureResourceFacts,
 };
+// Bring the `crate::frontend::expression_codes as ec` definitions into this module’s scope.
 use crate::frontend::expression_codes as ec;
+// Bring the `neutral_core` definitions into this module’s scope.
 use neutral_core::{
     CancellationToken,
     allocation::{RetainCapacity, Shared},
 };
+// Bring the `neutral_ir::expression` definitions into this module’s scope.
 use neutral_ir::expression::{
     profile::{self, ExpressionLimits, SemanticProfiles},
     templates::ExpansionLimits,
 };
+// Bring the `neutral_vocabulary::composition` definitions into this module’s scope.
 use neutral_vocabulary::composition::{CompositionLimits, ValidatedComposition};
 
 /// Reads the explicit current module header under capture bounds, without acquiring imports.
@@ -38,17 +42,26 @@ pub fn source_module_name(
     limits: ProjectCaptureLimits,
     cancel: &CancellationToken,
 ) -> Result<String, ExpressionCaptureFailure> {
+    // Observe cancellation before scanning or copying any source bytes.
     if cancel.is_cancelled() {
+        // Return the corresponding diagnostic because cancellation interrupted the request.
         return Err(super::ProjectCaptureError::Cancelled.into());
     }
+    // Apply the per-unit source bound before examining the header.
     if bytes.len() as u64 > limits.values().source_bytes_per_unit {
+        // Return the corresponding diagnostic because an applicable validation or allocation limit
+        // has been exceeded.
         return Err(ExpressionCaptureFailure::Limit);
     }
     // This reads capture's narrow header facts, not complete declarations or import resolution.
     let header = super::scan_headers(bytes, Some(cancel))?;
+    // Accept the currently supported source profile for this public header query.
     if header.profile != neutral_core::profile::V1_SOURCE_PROFILE {
+        // Return the corresponding diagnostic because the exact requested profile tuple is
+        // unavailable.
         return Err(ExpressionCaptureFailure::Unsupported);
     }
+    // Return an owned module ID without exposing a reference into the caller’s bytes.
     neutral_core::allocation::text(header.module_id).map_err(|_| ExpressionCaptureFailure::Limit)
 }
 
@@ -159,9 +172,11 @@ impl CapturedExpressionProject {
         &self,
         cancellation: CancellationToken,
     ) -> Result<CapturedExpressionProjectRequest, ExpressionCaptureFailure> {
+        // Use `self` as the envelope.
         let envelope = self
             .composition
             .replay_envelope(profile::CAPTURE_REQUEST_VERSION, cancellation)?;
+        // Unpack the input into `profiles` before processing its components.
         let profiles =
             SemanticProfiles::try_frozen().map_err(|_| ExpressionCaptureFailure::Limit)?;
         Ok(CapturedExpressionProjectRequest::new(
@@ -179,20 +194,26 @@ impl CapturedExpressionProject {
         bytes: &[u8],
         cancellation: CancellationToken,
     ) -> Result<CapturedExpressionProjectRequest, ExpressionCaptureFailure> {
+        // Use the result of `replay_request` for `request` and propagate any error.
         let mut request = self.replay_request(cancellation)?;
+        // Use `request` as the original captured source unit.
         let source = request
             .envelope
             .sources
             .iter_mut()
             .find(|source| source.module_id == module)
             .ok_or(ExpressionCaptureFailure::Unsupported)?;
+        // Clear `source.bytes` before reusing its storage.
         source.bytes.clear();
         source
             .bytes
             .try_retain_exact(bytes.len())
             .map_err(|_| ExpressionCaptureFailure::Limit)?;
+        // Append the selected entries to `source.bytes` in their existing order.
         source.bytes.extend_from_slice(bytes);
+        // Set `source.expected_digest` from `None`.
         source.expected_digest = None;
+        // Return the completed `request` to the caller.
         Ok(request)
     }
     /// Returns captured derivation policy in frozen order.
@@ -231,9 +252,14 @@ impl ExpressionCaptureFailure {
     /// Returns the frozen source-phase diagnostic classification.
     #[must_use]
     pub fn code(&self) -> &'static str {
+        // Select the rule for the current form of `self`.
         match self {
+            // Report that the requested expression profile is unsupported for the
+            // `Self::Unsupported` case.
             Self::Unsupported => ec::EXP_UNSUPPORTED,
             Self::Capture(e) => e.code(),
+            // Report that an expression resource allowance has been exhausted for the `Self::Limit`
+            // case.
             Self::Limit => ec::EXP_LIMIT,
         }
     }
@@ -258,17 +284,28 @@ pub(crate) fn capture_expression_observed(
     if request.envelope.request_version != profile::CAPTURE_REQUEST_VERSION
         || !request.profiles.matches_frozen()
     {
+        // Return the corresponding diagnostic because the exact requested profile tuple is
+        // unavailable.
         return Err(ExpressionCaptureFailure::Unsupported);
     }
+    // Check `request.expression_limits.values().contains(&0) ||
+    // request.expansion_limits.values().contains(&0)` before entering this path.
     if request.expression_limits.values().contains(&0)
         || request.expansion_limits.values().contains(&0)
     {
+        // Return the corresponding diagnostic because an applicable validation or allocation limit
+        // has been exceeded.
         return Err(ExpressionCaptureFailure::Limit);
     }
+    // Use `request.profiles` as the exact expression, evaluator, expansion and decimal profile
+    // tuple.
     let profiles = request.profiles;
+    // Compute the cancellation from `request.envelope.controls.cancellation.clone()`.
     let cancellation = request.envelope.controls.cancellation.clone();
+    // Compute the features for the current operation.
     let features = neutral_core::allocation::TryClone::try_clone(&profiles.required_features)
         .map_err(|_| ExpressionCaptureFailure::Limit)?;
+    // Assemble the composition from the following inputs.
     let composition = super::composition::capture_selected(
         CapturedCompositionProjectRequest::new(
             request.envelope,
@@ -280,8 +317,11 @@ pub(crate) fn capture_expression_observed(
         checkpoint,
     )
     .map_err(ExpressionCaptureFailure::Capture)?;
+    // Use the result of `map_err` for `profiles` and propagate any error.
     let profiles = Shared::try_new(profiles).map_err(|_| ExpressionCaptureFailure::Limit)?;
+    // Reject the input when `cancellation` is cancelled.
     if cancellation.is_cancelled() {
+        // Return the corresponding diagnostic because cancellation interrupted the request.
         return Err(ProjectCaptureError::Cancelled.into());
     }
     Ok(CapturedExpressionProject {
@@ -314,6 +354,7 @@ impl CapturedExpressionProject {
         >,
         neutral_ir::project_identity::IdentityError,
     > {
+        // Unpack the input into `(sources, vocabularies)` before processing its components.
         let (sources, vocabularies) = crate::project_identity::capture_facts(
             self.sources(),
             self.vocabularies(),
