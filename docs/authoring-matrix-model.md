@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Draft matrix model for Authoring /2
+# Matrix editing in Authoring /2
 
 The [Authoring /2 contract](../portable/specs/contracts/EXPRESSION-PROFILE.md#authoring-2)
-defines template declarations and `instantiate` nodes. This proposal supplies the
-matrix declaration shape and its link to expansion lineage for review before
-fixture registration.
+defines template declarations and `instantiate` nodes. The current in-process
+bridge implements a single-module, scalar subset on the capture and artifact
+`/3` pipeline.
 
 ## Editable declaration
 
@@ -48,19 +48,32 @@ axis indices. Use the new projected buffers and compiled lineage for each
 revision. A filtered tuple has no generated owner, and surviving indices keep
 their original positions.
 
-## First round-trip fixture
+## In-process round trip
 
-Use the source in
-[`integration_formatted_templates_and_matrices_retain_expansion_lineage`](../crates/neutral-test-suite/tests/expression_pipeline/source_qualification.rs).
-It contains a template, a direct application with a multibyte argument, and a
-matrix with both a filter and an exclusion. The expected generated result is
-`choices__1 = "keep"` with original axis position `[1]`. The direct application
-produces `direct = "café"` with an empty axis path.
+Use `neutral_compiler::authoring::open` with the original capture. Clone the
+snapshot's model, edit its typed expressions, then call `Snapshot::project`
+with the current snapshot revision. The projection returns the new capture,
+source mappings, and compiler-produced IR. Reopen that capture to establish the
+next revision. The host can independently validate and decode the projected IR
+through the existing artifact pipeline.
 
-The authoring fixture should compare the exact projected bytes and model spans,
-then verify the compiled result and lineage through the independent reader. A
-second open and projection should reproduce the same canonical source and
-logical identity. Add negative cases for an out-of-scope axis, an exclusion
-missing an axis, and a stale source revision. The formatter integration test
-covers source and compiler lineage through wire decoding. The editable-model
-comparison requires the authoring bridge.
+The bridge accepts scalar template parameters and defaults, scalar bindings,
+direct applications, finite axes, and supported literal, lexical, list and
+equality expressions. Sources requiring multiple modules, imports, vocabulary
+types, comment anchors, or other expression and declaration forms report
+`NEU-AUTH-005`. The bridge does not advertise complete Authoring `/2` discovery.
+
+The [registered fixture](../crates/neutral-test-suite/tests/expression_pipeline/fixtures/authoring-matrix-draft.json)
+contains a template, a direct application with a multibyte argument, and a
+matrix with both a filter and an exclusion. The initial result is
+`choices__1 = "keep"` at axis position `[1]`. Editing the filter changes the
+result to `choices__2 = "skip"` at `[2]`. The direct application produces
+`direct = "café"` in both cases.
+
+The [independent projector](../crates/neutral-test-suite/tests/expression_pipeline/fixtures/verify_authoring_matrix_draft.py)
+checks exact projected bytes, model spans, an out-of-scope axis, and an exclusion
+missing an axis. The [compiler integration](../crates/neutral-test-suite/tests/expression_pipeline/source_qualification.rs)
+opens source through the production API, projects a no-op and a filter edit,
+then verifies each result through independent artifact decoding. It checks that
+reopening reproduces the model, source mappings and logical IR, and that stale
+revisions and malformed edits leave the accepted snapshot usable.

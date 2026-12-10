@@ -68,7 +68,7 @@ mod test_support;
 // Expose complete project compilation, formatting and optional syntax caching.
 pub use frontend::{
     ExpressionCompilationCache, ExpressionCompileFailure, ProjectCacheLimits, ProjectCacheStats,
-    compile_expression_project, format_expression_source,
+    authoring, compile_expression_project, format_expression_source,
 };
 
 // Expose the data-only capture API that hosts use to supply explicit inputs.

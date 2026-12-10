@@ -797,14 +797,15 @@ Slice 3 — compile-time description composition:
   checks generated declarations and original axis positions after independent
   decoding. The [budget tests](../../crates/neutral-compiler/tests/expression_source/budget_checks.rs)
   exercise independent work and retained payload limits.
-- [ ] Preserve template, application and matrix source forms and their expansion
-  mappings through the editable authoring model and source round trip in Slice 4.
-  The [matrix model proposal](../../docs/authoring-matrix-model.md) defines a
-  candidate shape for fixture review. The
-  [formatter/reader round-trip test](../../crates/neutral-test-suite/tests/expression_pipeline/source_qualification.rs)
-  checks logical identity, UTF-8 argument locations and original matrix positions
-  after formatting, recompilation and independent decoding. The editable-model
-  comparison awaits the authoring bridge.
+- [x] Preserve scalar template, application and matrix source forms and their
+  expansion mappings through a single-module editable authoring round trip.
+  The [Authoring /2 matrix bridge](../../docs/authoring-matrix-model.md) opens
+  original `/3` source, projects edited models with fresh UTF-8 mappings, and
+  recompiles through the normal compiler. The
+  [production round-trip tests](../../crates/neutral-test-suite/tests/expression_pipeline/source_qualification.rs)
+  compare the registered fixture after independent decoding, verify original
+  axis positions, reopen canonical source, and reject stale or malformed edits.
+  Broader authoring forms and multi-source projection remain Slice 4 work.
 
 Slice 4 — complete authoring integration:
 

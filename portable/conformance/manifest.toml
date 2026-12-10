@@ -654,6 +654,20 @@ oracle = "portable/conformance/oracles/stage6/project.toml"
 oracle_sha256 = "52e7fc337e5f2c1db98b06626aa317b958f279a87d06f18898356f999ccb1f3c"
 
 [[suite]]
+id = "authoring-matrix-round-trip"
+profile = "neutral.capture/v3; neutral.project-ir/3; neutral.authoring/2"
+active_from_stage = 8
+status = "frozen"
+scope = "single-module-scalar-template-application-matrix-production-round-trip"
+
+[[case]]
+id = "V1-AUTH-004..005-MATRIX-ROUND-TRIP"
+fixture = "crates/neutral-test-suite/tests/expression_pipeline/fixtures/authoring-matrix-draft.json"
+fixture_sha256 = "66d563491edd6731f6ccdf7a01164d001126feac777607564c3475e8ec68acf2"
+oracle = "crates/neutral-test-suite/tests/expression_pipeline/fixtures/verify_authoring_matrix_draft.py"
+oracle_sha256 = "f0b8627311c2d1a375bb4378d2927c6c07fc8c43dd932d126c465c28cea16c7e"
+
+[[suite]]
 id = "authoring-and-public-probes"
 profile = "1.0"
 active_from_stage = 8

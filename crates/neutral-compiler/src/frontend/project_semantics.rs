@@ -20,6 +20,7 @@ mod nominal;
 mod type_syntax;
 
 // Re-export the `expressions::cache` entry points through this module.
+pub use expressions::authoring;
 pub use expressions::cache::{ExpressionCompilationCache, ProjectCacheLimits, ProjectCacheStats};
 // Re-export the `expressions` entry points through this module.
 pub use expressions::{

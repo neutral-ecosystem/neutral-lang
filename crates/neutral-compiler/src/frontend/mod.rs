@@ -29,7 +29,7 @@ mod project_semantics;
 // Re-export the `project_semantics` entry points through this module.
 pub use project_semantics::{
     ExpressionCompilationCache, ExpressionCompileFailure, ProjectCacheLimits, ProjectCacheStats,
-    compile_expression_project, format_expression_source,
+    authoring, compile_expression_project, format_expression_source,
 };
 
 // Re-export the `graph_syntax::scan_graph_source_bounded` entry points through this module.

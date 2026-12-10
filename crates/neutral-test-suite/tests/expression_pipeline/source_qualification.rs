@@ -147,3 +147,246 @@ public expand choices=Emit(item:label) for(label in ["omit","keep","skip"])
     );
     assert!(direct.contains("instantiate"));
 }
+
+#[test]
+fn conformance_draft_matrix_projections_match_compiled_expansion_and_lineage() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/authoring-matrix-draft.json")).unwrap();
+    for case in fixture["valid"].as_array().unwrap() {
+        let expected = &case["expected"];
+        let source = expected["source_utf8"].as_str().unwrap();
+        let (_, project) = pipeline(source.as_bytes());
+        assert_matrix_fixture(&project, expected, &case["id"]);
+    }
+}
+
+/// Checks literal production values and original expansion coordinates after independent reading.
+fn assert_matrix_fixture(
+    project: &ValidatedExpressionProject,
+    expected: &serde_json::Value,
+    id: &serde_json::Value,
+) {
+    let source = expected["source_utf8"].as_str().unwrap();
+    let lineage = &project.ir().expansion_attributions;
+    let generated = expected["generated"].as_array().unwrap();
+    assert_eq!(lineage.len(), generated.len(), "{id}");
+
+    let source_digest = SourceContentDigest::from_bytes(source.as_bytes());
+    let assert_location = |location: neutral_core::SourceLocation, model_id| {
+        let mapping = expected["mappings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|mapping| &mapping["model_id"] == model_id)
+            .unwrap();
+        assert_eq!(location.source(), source_digest);
+        assert_eq!(
+            [location.span().start(), location.span().end()],
+            [
+                mapping["start"].as_u64().unwrap(),
+                mapping["end"].as_u64().unwrap()
+            ],
+            "{id} for model node {model_id}"
+        );
+    };
+    for expected in generated {
+        let name = expected["owner"].as_str().unwrap();
+        let entry = lineage
+            .iter()
+            .find(|entry| entry.owner == symbol(name))
+            .unwrap();
+        assert_eq!(
+            value(project, name),
+            &V::String(expected["value"].as_str().unwrap().into())
+        );
+        assert_eq!(
+            entry.original_axis_indices,
+            serde_json::from_value::<Vec<u64>>(expected["axis_indices"].clone()).unwrap()
+        );
+        assert_location(entry.application, &expected["application"]);
+        assert_location(entry.definition, &expected["definition"]);
+        let expected_arguments = expected["arguments"].as_array().unwrap();
+        assert_eq!(entry.arguments.len(), expected_arguments.len());
+        for (argument, model_id) in entry.arguments.iter().zip(expected_arguments) {
+            assert_location(*argument, model_id);
+        }
+    }
+}
+
+#[test]
+fn integration_authoring_matrix_round_trip_preserves_forms_and_refreshes_mappings() {
+    use neutral_compiler::authoring::{
+        self, AuthoringError, DeclarationKind, ExpressionKind, MappingRole,
+    };
+
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/authoring-matrix-draft.json")).unwrap();
+    let [original, edited] = fixture["valid"].as_array().unwrap().as_slice() else {
+        panic!("expected the original and filter edit cases");
+    };
+    let source = original["expected"]["source_utf8"].as_str().unwrap();
+    let noncanonical = source.replace("    for (", " for (");
+    let captured = capture(noncanonical.as_bytes());
+    let cancel = CancellationToken::new();
+    let opened = authoring::open(&captured, &cancel).unwrap();
+    let [template, application, matrix] = opened.model().declarations.as_slice() else {
+        panic!("source declarations must stay distinct from generated bindings");
+    };
+    assert!(matches!(template.kind, DeclarationKind::Template { .. }));
+    let DeclarationKind::Binding { value, .. } = &application.kind else {
+        panic!("missing direct binding");
+    };
+    assert!(matches!(value.kind, ExpressionKind::Instantiate(_)));
+    let DeclarationKind::Matrix {
+        axes, exclusions, ..
+    } = &matrix.kind
+    else {
+        panic!("matrix must remain editable");
+    };
+    assert_eq!(axes.len(), 1);
+    assert_eq!(exclusions.as_ref().unwrap()[0][0].axis, axes[0].id);
+
+    let mut model = opened.model().clone();
+    for (index, case) in [original, edited].into_iter().enumerate() {
+        if index == 1 {
+            let DeclarationKind::Matrix {
+                filter: Some(filter),
+                ..
+            } = &mut model.declarations[2].kind
+            else {
+                panic!("missing matrix filter");
+            };
+            let ExpressionKind::Compare { operands, .. } = &mut filter.kind else {
+                panic!("missing editable comparison");
+            };
+            operands[1].kind = ExpressionKind::String("keep".into());
+        }
+        let projection = opened.project(opened.revision(), &model, &cancel).unwrap();
+        let expected = &case["expected"];
+        assert_eq!(
+            projection.captured.sources()[0].bytes(),
+            expected["source_utf8"].as_str().unwrap().as_bytes()
+        );
+        assert_eq!(
+            projection.captured.sources()[0].source_id(),
+            "source:pipeline"
+        );
+        let spans = expected["mappings"].as_array().unwrap();
+        assert_eq!(projection.mappings.len(), spans.len());
+        for (mapping, expected) in projection.mappings.iter().zip(spans) {
+            assert_eq!(mapping.span.start(), expected["start"].as_u64().unwrap());
+            assert_eq!(mapping.span.end(), expected["end"].as_u64().unwrap());
+            assert_eq!(
+                mapping.role,
+                if expected["role"] == "declaration" {
+                    MappingRole::Declaration
+                } else {
+                    MappingRole::Value
+                }
+            );
+        }
+        let semantic = SemanticLimits {
+            project: projection.ir.limits,
+            composition: composition_limits(),
+            expression: ExpressionLimits::hard(),
+            expansion: ExpansionLimits::hard(),
+        };
+        let checked =
+            ValidatedExpressionProject::from_ir(projection.ir, semantic, &cancel).unwrap();
+        let artifact = encode_expression_project(&checked, &cancel).unwrap();
+        let decoded =
+            decode_expression_project(&artifact, DecodeLimits::hard(), semantic, &cancel).unwrap();
+        assert_matrix_fixture(&decoded, expected, &case["id"]);
+        let reopened = authoring::open(&projection.captured, &cancel).unwrap();
+        assert_eq!(reopened.model(), &model);
+        let again = reopened
+            .project(reopened.revision(), reopened.model(), &cancel)
+            .unwrap();
+        assert_eq!(again.ir.as_ref(), checked.ir());
+        assert_eq!(again.mappings, projection.mappings);
+        if index == 1 {
+            assert!(matches!(
+                reopened.project(opened.revision(), reopened.model(), &cancel),
+                Err(AuthoringError::StaleRevision)
+            ));
+        }
+    }
+}
+
+#[test]
+fn integration_authoring_matrix_rejects_bad_edits_and_preserves_base() {
+    use neutral_compiler::authoring::{self, AuthoringError, DeclarationKind, ExpressionKind};
+
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/authoring-matrix-draft.json")).unwrap();
+    let source = fixture["valid"][0]["expected"]["source_utf8"]
+        .as_str()
+        .unwrap();
+    let captured = capture(source.as_bytes());
+    let cancel = CancellationToken::new();
+    let opened = authoring::open(&captured, &cancel).unwrap();
+    let mut model = opened.model().clone();
+    let DeclarationKind::Template { parameters, .. } = &model.declarations[0].kind else {
+        panic!("missing template");
+    };
+    let wrong_scope = parameters[0].id;
+    let DeclarationKind::Matrix { application, .. } = &mut model.declarations[2].kind else {
+        panic!("missing matrix");
+    };
+    application.arguments[0].value.kind = ExpressionKind::Bound(wrong_scope);
+    assert!(matches!(
+        opened.project(opened.revision(), &model, &cancel),
+        Err(AuthoringError::InvalidModel)
+    ));
+
+    let mut model = opened.model().clone();
+    let DeclarationKind::Matrix {
+        exclusions: Some(exclusions),
+        ..
+    } = &mut model.declarations[2].kind
+    else {
+        panic!("missing exclusions");
+    };
+    exclusions[0].clear();
+    assert!(matches!(
+        opened.project(opened.revision(), &model, &cancel),
+        Err(AuthoringError::InvalidModel)
+    ));
+
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    assert!(matches!(
+        opened.project(opened.revision(), opened.model(), &cancelled),
+        Err(AuthoringError::Cancelled)
+    ));
+    let recovered = opened
+        .project(opened.revision(), opened.model(), &cancel)
+        .unwrap();
+    assert_eq!(recovered.captured.sources()[0].bytes(), source.as_bytes());
+
+    let commented =
+        capture(format!("{source}// A comment that this model cannot preserve\n").as_bytes());
+    assert!(matches!(
+        authoring::open(&commented, &cancel),
+        Err(AuthoringError::NotEditable)
+    ));
+}
+
+#[test]
+fn conformance_draft_matrix_has_an_independent_projection_oracle() {
+    let python =
+        std::env::var("NEUTRAL_IDENTITY_REFERENCE_PYTHON").unwrap_or_else(|_| "python3".into());
+    let output = std::process::Command::new(python)
+        .arg("-B")
+        .arg(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/expression_pipeline/fixtures/verify_authoring_matrix_draft.py"),
+        )
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

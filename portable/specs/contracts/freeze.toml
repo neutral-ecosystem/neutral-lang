@@ -163,7 +163,7 @@ oracle_sha256 = "d0eb6e84a1f86bfda295a439fb5bf28219982643f8f62a7ff413d088cef88e2
 reference_path = "crates/neutral-test-suite/tests/composition_contract/reference.py"
 reference_sha256 = "4a47cc4c18be53bf347ef14b4f5d38084cd8a8c1a760bea18d1c17c230fd0e19"
 manifest_path = "portable/conformance/manifest.toml"
-manifest_sha256 = "a77abb6043094d4a5a7ec82921a77ceaa909b4cd514d05e5b276c8521d8a01d9"
+manifest_sha256 = "72e9299be7eeb8c9617d44c4d75a2750fa5fef61c1dd674d9f4e33f1f4c21a0d"
 # Index pins include additive suite registrations; original reviewed case records are unchanged.
 review_path = "portable/conformance/fixture-oracle-review.toml"
 review_sha256 = "9089601cbbcf623cb73e3388f3c5f9b469b0786e9cdea109e996e62f3c6c6791"

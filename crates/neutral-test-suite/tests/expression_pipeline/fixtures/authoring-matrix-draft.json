@@ -1,0 +1,493 @@
+{
+  "status": "draft-for-review",
+  "model": {
+    "schema": "neutral.authoring-model/2",
+    "units": [
+      {
+        "id": "unit",
+        "source_id": "source:pipeline",
+        "module": "pipeline",
+        "imports": [],
+        "uses": [],
+        "comments": [],
+        "declarations": [
+          {
+            "id": "template",
+            "kind": "template",
+            "name": "Emit",
+            "public": true,
+            "parameters": [
+              {
+                "id": "parameter",
+                "name": "item",
+                "phase": "static",
+                "type": [
+                  "core",
+                  "string"
+                ],
+                "default": null
+              }
+            ],
+            "result_type": [
+              "core",
+              "string"
+            ],
+            "body": {
+              "id": "body",
+              "kind": "bound",
+              "type": [
+                "core",
+                "string"
+              ],
+              "binder": "parameter"
+            }
+          },
+          {
+            "id": "direct",
+            "kind": "binding",
+            "name": "direct",
+            "public": true,
+            "type": [
+              "core",
+              "string"
+            ],
+            "value": {
+              "id": "call",
+              "kind": "instantiate",
+              "type": [
+                "core",
+                "string"
+              ],
+              "target": "template",
+              "arguments": [
+                {
+                  "name": "item",
+                  "value": {
+                    "id": "direct-argument",
+                    "kind": "string",
+                    "value": "café"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "matrix",
+            "kind": "matrix",
+            "name": "choices",
+            "public": true,
+            "target": "template",
+            "arguments": [
+              {
+                "name": "item",
+                "value": {
+                  "id": "matrix-argument",
+                  "kind": "bound",
+                  "type": [
+                    "core",
+                    "string"
+                  ],
+                  "binder": "axis"
+                }
+              }
+            ],
+            "axes": [
+              {
+                "id": "axis",
+                "name": "label",
+                "values": {
+                  "id": "choices",
+                  "kind": "list",
+                  "items": [
+                    {
+                      "id": "omit",
+                      "kind": "string",
+                      "value": "omit"
+                    },
+                    {
+                      "id": "keep",
+                      "kind": "string",
+                      "value": "keep"
+                    },
+                    {
+                      "id": "skip",
+                      "kind": "string",
+                      "value": "skip"
+                    }
+                  ]
+                }
+              }
+            ],
+            "filter": {
+              "id": "filter",
+              "kind": "binary",
+              "type": [
+                "core",
+                "bool"
+              ],
+              "operator": "!=",
+              "left": {
+                "id": "filter-axis",
+                "kind": "bound",
+                "type": [
+                  "core",
+                  "string"
+                ],
+                "binder": "axis"
+              },
+              "right": {
+                "id": "filter-value",
+                "kind": "string",
+                "value": "skip"
+              }
+            },
+            "exclusions": [
+              [
+                {
+                  "axis": "axis",
+                  "value": {
+                    "id": "excluded",
+                    "kind": "string",
+                    "value": "omit"
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "connections": []
+  },
+  "valid": [
+    {
+      "id": "original",
+      "edits": [],
+      "expected": {
+        "source_utf8": "neu \"1.0\"\nmodule pipeline\n\npublic template Emit(static string item) -> string {\n    item\n}\npublic string direct = instantiate Emit(item: \"café\")\npublic expand choices = Emit(item: label)\n    for (label in [\"omit\", \"keep\", \"skip\"])\n    where label != \"skip\"\n    exclude [{ label: \"omit\" }]\n",
+        "source_sha256": "8c5c8d9a2f4afc20371cb8cb292a904d6e3e48c79dd33c7bf2b6bbca2e095045",
+        "mappings": [
+          {
+            "model_id": "template",
+            "source_id": "source:pipeline",
+            "start": 27,
+            "end": 90,
+            "role": "declaration"
+          },
+          {
+            "model_id": "body",
+            "source_id": "source:pipeline",
+            "start": 84,
+            "end": 88,
+            "role": "value"
+          },
+          {
+            "model_id": "direct",
+            "source_id": "source:pipeline",
+            "start": 91,
+            "end": 145,
+            "role": "declaration"
+          },
+          {
+            "model_id": "call",
+            "source_id": "source:pipeline",
+            "start": 114,
+            "end": 145,
+            "role": "value"
+          },
+          {
+            "model_id": "direct-argument",
+            "source_id": "source:pipeline",
+            "start": 137,
+            "end": 144,
+            "role": "value"
+          },
+          {
+            "model_id": "matrix",
+            "source_id": "source:pipeline",
+            "start": 146,
+            "end": 289,
+            "role": "declaration"
+          },
+          {
+            "model_id": "matrix-argument",
+            "source_id": "source:pipeline",
+            "start": 181,
+            "end": 186,
+            "role": "value"
+          },
+          {
+            "model_id": "choices",
+            "source_id": "source:pipeline",
+            "start": 206,
+            "end": 230,
+            "role": "value"
+          },
+          {
+            "model_id": "omit",
+            "source_id": "source:pipeline",
+            "start": 207,
+            "end": 213,
+            "role": "value"
+          },
+          {
+            "model_id": "keep",
+            "source_id": "source:pipeline",
+            "start": 215,
+            "end": 221,
+            "role": "value"
+          },
+          {
+            "model_id": "skip",
+            "source_id": "source:pipeline",
+            "start": 223,
+            "end": 229,
+            "role": "value"
+          },
+          {
+            "model_id": "filter-axis",
+            "source_id": "source:pipeline",
+            "start": 242,
+            "end": 247,
+            "role": "value"
+          },
+          {
+            "model_id": "filter",
+            "source_id": "source:pipeline",
+            "start": 242,
+            "end": 257,
+            "role": "value"
+          },
+          {
+            "model_id": "filter-value",
+            "source_id": "source:pipeline",
+            "start": 251,
+            "end": 257,
+            "role": "value"
+          },
+          {
+            "model_id": "excluded",
+            "source_id": "source:pipeline",
+            "start": 280,
+            "end": 286,
+            "role": "value"
+          }
+        ],
+        "generated": [
+          {
+            "owner": "choices__1",
+            "value": "keep",
+            "axis_indices": [
+              1
+            ],
+            "application": "matrix",
+            "definition": "template",
+            "arguments": [
+              "matrix-argument"
+            ]
+          },
+          {
+            "owner": "direct",
+            "value": "café",
+            "axis_indices": [],
+            "application": "direct",
+            "definition": "template",
+            "arguments": [
+              "direct-argument"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "edit-matrix-filter",
+      "edits": [
+        [
+          [
+            "units",
+            0,
+            "declarations",
+            2,
+            "filter",
+            "right",
+            "value"
+          ],
+          "keep"
+        ]
+      ],
+      "expected": {
+        "source_utf8": "neu \"1.0\"\nmodule pipeline\n\npublic template Emit(static string item) -> string {\n    item\n}\npublic string direct = instantiate Emit(item: \"café\")\npublic expand choices = Emit(item: label)\n    for (label in [\"omit\", \"keep\", \"skip\"])\n    where label != \"keep\"\n    exclude [{ label: \"omit\" }]\n",
+        "source_sha256": "7b68589381404fddaabde7052522db766f2205cfbdc5c5bb72bfa2a934e89e29",
+        "mappings": [
+          {
+            "model_id": "template",
+            "source_id": "source:pipeline",
+            "start": 27,
+            "end": 90,
+            "role": "declaration"
+          },
+          {
+            "model_id": "body",
+            "source_id": "source:pipeline",
+            "start": 84,
+            "end": 88,
+            "role": "value"
+          },
+          {
+            "model_id": "direct",
+            "source_id": "source:pipeline",
+            "start": 91,
+            "end": 145,
+            "role": "declaration"
+          },
+          {
+            "model_id": "call",
+            "source_id": "source:pipeline",
+            "start": 114,
+            "end": 145,
+            "role": "value"
+          },
+          {
+            "model_id": "direct-argument",
+            "source_id": "source:pipeline",
+            "start": 137,
+            "end": 144,
+            "role": "value"
+          },
+          {
+            "model_id": "matrix",
+            "source_id": "source:pipeline",
+            "start": 146,
+            "end": 289,
+            "role": "declaration"
+          },
+          {
+            "model_id": "matrix-argument",
+            "source_id": "source:pipeline",
+            "start": 181,
+            "end": 186,
+            "role": "value"
+          },
+          {
+            "model_id": "choices",
+            "source_id": "source:pipeline",
+            "start": 206,
+            "end": 230,
+            "role": "value"
+          },
+          {
+            "model_id": "omit",
+            "source_id": "source:pipeline",
+            "start": 207,
+            "end": 213,
+            "role": "value"
+          },
+          {
+            "model_id": "keep",
+            "source_id": "source:pipeline",
+            "start": 215,
+            "end": 221,
+            "role": "value"
+          },
+          {
+            "model_id": "skip",
+            "source_id": "source:pipeline",
+            "start": 223,
+            "end": 229,
+            "role": "value"
+          },
+          {
+            "model_id": "filter-axis",
+            "source_id": "source:pipeline",
+            "start": 242,
+            "end": 247,
+            "role": "value"
+          },
+          {
+            "model_id": "filter",
+            "source_id": "source:pipeline",
+            "start": 242,
+            "end": 257,
+            "role": "value"
+          },
+          {
+            "model_id": "filter-value",
+            "source_id": "source:pipeline",
+            "start": 251,
+            "end": 257,
+            "role": "value"
+          },
+          {
+            "model_id": "excluded",
+            "source_id": "source:pipeline",
+            "start": 280,
+            "end": 286,
+            "role": "value"
+          }
+        ],
+        "generated": [
+          {
+            "owner": "choices__2",
+            "value": "skip",
+            "axis_indices": [
+              2
+            ],
+            "application": "matrix",
+            "definition": "template",
+            "arguments": [
+              "matrix-argument"
+            ]
+          },
+          {
+            "owner": "direct",
+            "value": "café",
+            "axis_indices": [],
+            "application": "direct",
+            "definition": "template",
+            "arguments": [
+              "direct-argument"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "id": "out-of-scope-axis",
+      "edits": [
+        [
+          [
+            "units",
+            0,
+            "declarations",
+            2,
+            "arguments",
+            0,
+            "value",
+            "binder"
+          ],
+          "parameter"
+        ]
+      ],
+      "expected_oracle_rejection": "bound scope"
+    },
+    {
+      "id": "exclusion-missing-axis",
+      "edits": [
+        [
+          [
+            "units",
+            0,
+            "declarations",
+            2,
+            "exclusions",
+            0
+          ],
+          []
+        ]
+      ],
+      "expected_oracle_rejection": "exclusion axes"
+    }
+  ]
+}
