@@ -779,16 +779,39 @@ Slice 2 — pure semantics and identity:
 
 Slice 3 — compile-time description composition:
 
-- [ ] Implement hygienic typed parameter binding and finite static list/matrix
+- [x] Implement hygienic typed parameter binding and finite static list/matrix
   expansion with deterministic identities, source origins, cancellation, and
   fallible independent expansion/work/storage limits; reject recursive templates
   and deferred expansion sizes, generated names or topology. Deferred values may
   populate already expanded descriptions, not control their structure.
-- [ ] Lower templates to expanded semantic descriptions, preserving source forms
-  and expansion mappings separately for authoring; reject runtime callable values,
-  generated-name collisions, and aggregate nested expansion/work overflow.
+  The [compiler expansion tests](../../crates/neutral-compiler/tests/expression_source/expansion.rs)
+  cover scope, static/deferred phase checks, tuple order and aggregate ceilings.
+  The [fault sweeps](../../crates/neutral-compiler/tests/expression_source/fault_sweeps.rs)
+  exercise allocation failure and cancellation recovery. [Registered cases](../../crates/neutral-test-suite/tests/expression_pipeline/registered/mod.rs)
+  check recursion and compare matrix expansion with explicit declarations.
+- [x] Lower templates to expanded semantic descriptions and retain original
+  application, definition, argument and axis lineage separately from logical
+  meaning. Reject runtime callable values, generated-name collisions, and
+  aggregate nested expansion/work overflow.
+  The [source-to-wire expansion test](../../crates/neutral-test-suite/tests/expression_pipeline/mod.rs)
+  checks generated declarations and original axis positions after independent
+  decoding. The [budget tests](../../crates/neutral-compiler/tests/expression_source/budget_checks.rs)
+  exercise independent work and retained payload limits.
+- [ ] Preserve template, application and matrix source forms and their expansion
+  mappings through the editable authoring model and source round trip in Slice 4.
+  The [matrix model proposal](../../docs/authoring-matrix-model.md) defines a
+  candidate shape for fixture review. The
+  [formatter/reader round-trip test](../../crates/neutral-test-suite/tests/expression_pipeline/source_qualification.rs)
+  checks logical identity, UTF-8 argument locations and original matrix positions
+  after formatting, recompilation and independent decoding. The editable-model
+  comparison awaits the authoring bridge.
 
 Slice 4 — complete authoring integration:
+
+The [Authoring /2 contract](../specs/contracts/EXPRESSION-PROFILE.md#authoring-2)
+defines the current /3 bridge. The
+[registered authoring dispositions](../../crates/neutral-test-suite/tests/expression_pipeline/fixtures/registered/dispositions.json)
+track nine vectors awaiting production editable-model and projection comparisons.
 
 - [ ] Implement deterministic static catalogue and project overlay.
 - [ ] Implement closed bounded editable model with connections as the sole
