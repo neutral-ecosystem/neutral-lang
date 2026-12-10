@@ -105,6 +105,73 @@ fn current_nominal_work_overflow_preserves_the_previous_total_and_location() {
 }
 
 #[test]
+fn closed_defaults_keep_nullable_location_types_and_list_context() {
+    let captured = capture_expression_source("num answer = 42");
+    let cancel = CancellationToken::new();
+    let mut resolver = resolver(&captured, &cancel);
+    let owner = root(&captured, "Item", None);
+
+    for (text, ty, expected) in [
+        (
+            r#""https://example.test/a""#,
+            T::Url,
+            V::Url("https://example.test/a".into()),
+        ),
+        (r#""../assets/é""#, T::Path, V::Path("../assets/é".into())),
+        (
+            "[true, null]",
+            T::List(Box::new(T::Nullable(Box::new(T::Bool)))),
+            V::List(vec![V::Bool(true), V::Null]),
+        ),
+    ] {
+        let tokens = crate::frontend::lexer::lex_bounded(text.as_bytes(), usize::MAX, None)
+            .unwrap()
+            .tokens;
+        assert_eq!(
+            resolver.value(
+                &owner,
+                &T::Nullable(Box::new(ty)),
+                &tokens[..tokens.len() - 1],
+                0
+            ),
+            Ok(expected),
+            "closed default {text}",
+        );
+    }
+}
+
+#[test]
+fn closed_defaults_reject_binding_reads_and_wrong_context_at_the_value_span() {
+    let captured = capture_expression_source("num answer = 42");
+    let cancel = CancellationToken::new();
+    let mut resolver = resolver(&captured, &cancel);
+    let owner = root(&captured, "Item", None);
+
+    for (text, first_token_end) in [
+        ("  answer", 8),
+        ("  ref(answer)", 5),
+        ("  true", 6),
+        (r#"  "42""#, 6),
+        ("  [42]", 3),
+    ] {
+        let tokens = crate::frontend::lexer::lex_bounded(text.as_bytes(), usize::MAX, None)
+            .unwrap()
+            .tokens;
+        assert_eq!(
+            resolver.value(&owner, &T::Num, &tokens[..tokens.len() - 1], 0),
+            Err(fail(
+                codes::INCOMPATIBLE_VALUE,
+                Some(SourceLocation::new(
+                    owner.location.source(),
+                    ByteSpan::new(2, first_token_end).unwrap()
+                ))
+            )),
+            "closed default {text}",
+        );
+    }
+}
+
+#[test]
 fn nominal_default_copy_work_counts_nested_values_restrictions_and_cancellation() {
     let cancel = CancellationToken::new();
     let number = ExactNumber::from_source("12", 16, 16).unwrap();

@@ -410,6 +410,43 @@ fn default_source_attribution_belongs_to_the_introducing_nominal_contract() {
     assert_eq!(check(default_fixture(loc("m", 60, 61))), Err(E::Companion));
 }
 
+#[test]
+fn nested_closed_defaults_require_equal_values_and_inherited_origins() {
+    assert_eq!(check(nested_default_fixture("é")), Ok(()));
+    assert_eq!(check(nested_default_fixture("è")), Err(E::Companion));
+
+    let mut ir = nested_default_fixture("é");
+    ir.origins.last_mut().unwrap().kind = ValueOriginKind::ExplicitNull;
+    assert_eq!(check(ir), Err(E::Companion));
+}
+
+fn nested_default_fixture(retained: &str) -> ExpressionProjectIr {
+    use neutral_ir::composition::ClosedValue as Closed;
+
+    let mut ir = default_fixture(loc("m", 20, 21));
+    let S::Definition(CompositionBody::Record(fields)) = &mut ir.declarations[0].signature else {
+        unreachable!()
+    };
+    fields[0].ty = T::List(Box::new(T::Nullable(Box::new(T::String))));
+    fields[0].default = Some(Closed::List(vec![Closed::String("é".into()), Closed::Null]));
+    ir.declarations[1].body = Some(ExpressionBody::Value(V::Record(vec![(
+        "x".into(),
+        Some(V::List(vec![V::String(retained.into()), V::Null])),
+    )])));
+    for index in 0..2 {
+        ir.origins.push(CompositionOrigin {
+            binding: symbol("m", "a"),
+            path: vec![
+                ValuePathSegment::Field("x".into()),
+                ValuePathSegment::Element(index),
+            ],
+            kind: ValueOriginKind::Defaulted,
+            attribution: None,
+        });
+    }
+    ir
+}
+
 /// Equal record payloads do not prove reuse across distinct nominal contracts.
 #[test]
 fn reuse_requires_the_same_typed_occurrence() {

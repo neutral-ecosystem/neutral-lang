@@ -740,21 +740,42 @@ Slice 1 — consumer contract foundation:
 
 Slice 2 — pure semantics and identity:
 
-- [ ] Implement one bounded typed expression model through source, compiler,
+- [x] Implement one bounded typed expression model through source, compiler,
   IR, encoding, and reader, including pure static normalization and
   retained deferred operands/dependencies; no external input lookup or effects.
-- [ ] Implement a shared compiler-independent pure evaluator used by both static
+  The [source-to-wire tests](../../crates/neutral-test-suite/tests/expression_pipeline/mod.rs)
+  compare folded values and independently decoded guarded dependencies. The
+  [transport bounds test](../../crates/neutral-test-suite/tests/expression_pipeline/bounds.rs)
+  exercises independent retention limits on complete artifacts.
+- [x] Implement a shared compiler-independent pure evaluator used by both static
   folding and deferred evaluation. Keep one `num`; use identical exact/rounded
   decimal semantics and errors in both paths, never host floating-point defaults.
   Accept explicit typed bindings only; report required bindings without acquisition.
-- [ ] Type-check every branch without eagerly evaluating unselected or
+  Compiler lowering and reader evaluation use `neutral-semantics`.
+  [Arithmetic qualification](../../crates/neutral-semantics/tests/validation/evaluation_qualification.rs)
+  compares both paths against literal exact and rounded results.
+- [x] Type-check every branch without eagerly evaluating unselected or
   deferred-guarded error paths; resolve every name, define static expression-cycle
   rejection, and never demand outputs from unselected branches.
-- [ ] Validate supplied bindings and calculated results against exact types,
+  [Registered source cases](../../crates/neutral-test-suite/tests/expression_pipeline/registered/mod.rs)
+  cover branch name/type errors and value cycles. The
+  [reader/evaluator integration](../../crates/neutral-test-suite/tests/expression_pipeline/consumer.rs)
+  checks selected demand and output association recovery across binding generations.
+- [x] Validate supplied bindings and calculated results against exact types,
   visibility and retained vocabulary restrictions. Keep missing, unavailable,
   explicit null and failed distinct; fail atomically with safe source attribution.
-- [ ] Implement canonical static-value/deferred-expression identities and
+  [Binding generation tests](../../crates/neutral-test-suite/tests/expression_pipeline/consumer/generations.rs)
+  distinguish all four states and check visibility, exact types and rejection recovery.
+  The [consumer tests](../../crates/neutral-test-suite/tests/expression_pipeline/consumer.rs)
+  enforce retained restrictions and verify report attribution or explicit location
+  unavailability.
+- [x] Implement canonical static-value/deferred-expression identities and
   independent interpretation before dependent expansion/authoring integration.
+  [Complete project vectors](../../crates/neutral-test-suite/tests/expression_pipeline/identity_vectors.rs)
+  compare the five identity partitions across compiled sources and independently
+  decoded literal frames. A
+  [separate Python implementation](../../crates/neutral-test-suite/tests/expression_pipeline/fixtures/identity-supplement/README.md)
+  checks the supplemental identity transcripts and rational results.
 
 Slice 3 — compile-time description composition:
 
