@@ -92,21 +92,16 @@ has been completed, qualified and activated, including Stage 8 expressions,
 evaluator, expansion and authoring. An unchecked implementation task is not
 reclassified as a new v2 requirement.
 
-The inspected workspace currently declares package version `0.8.0`. Its standalone
-[profile catalogue](../crates/neutral-core/src/profile.rs) still reports source
-profile `1.0` unavailable. Explicit composition library APIs already compile
-multi-source projects and the standalone probe reads their artifacts; that is not
-the same as activating standalone v1 source compilation. The
-[compiler README](../crates/neutral-compiler/README.md),
-[probe README](../crates/neutral-probe/README.md) and operational checklist explain
-this distinction.
+The [development compatibility policy](compatibility-policy.md) selects
+`neu "1.0"` and the current `/3` pipeline. The CLI compiles multi-source projects,
+and the independent probe and reader expose typed entries, selectors, origins,
+and guarded dependencies from decoded artifacts. The current pipeline also
+supports pure evaluation and finite expansion.
 
-The current implementation also has a real
-[typed consumer boundary and selectors](../crates/neutral-reader/src/consumer/README.md).
-They validate reports, descriptions, member paths and safe origins over decoded
-composition projects. Entry discovery, complete consumer compatibility discovery,
-expressions, expansion and authoring remain implementation work in the inspected
-checklist. This audit assumes that work is finished when assessing completed v1.
+The [matrix authoring bridge](authoring-matrix-model.md) supports a single-module
+scalar round trip. Full authoring and the generic Editor probe, complete
+consumer-corpus comparisons, and final release qualification remain open in the
+[operational checklist](../portable/development/07-IMPLEMENTATION-CHECKLIST.md).
 
 Keep these version axes separate:
 

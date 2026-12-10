@@ -7,7 +7,7 @@ Status: accepted operational plan
 ## Per-stage promotion
 
 `v0.n.4` may become the next stage's `.0` only after the active manifest,
-portable contract updates, all inherited and active delta fixtures, identity
+portable contract updates, all applicable active fixtures, identity
 vectors, reader/probe checks, limits, deterministic behavior, and migration
 notes pass under retained CI evidence.
 

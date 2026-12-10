@@ -13,7 +13,9 @@ family has at least one named negative case.
 
 ## Required evidence
 
-- inherited v0 corpus under `neu "0.1"`;
+- explicit rejection of historical selectors in the current pipeline, with
+  their frozen corpora retained as historical evidence under the
+  [latest-only policy](../../docs/compatibility-policy.md);
 - v1 positive/negative source and multi-file project corpus;
 - capture and vocabulary lock failures;
 - canonical ordering, shuffled-input, concurrent, repeated, and clean versus

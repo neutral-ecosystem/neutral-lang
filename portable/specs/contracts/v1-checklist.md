@@ -6,16 +6,18 @@ Status: active release-train checklist
 
 ## How to use this checklist
 
-Every item is intentionally unchecked until it has accepted contract prose,
-exact fixtures/oracles where applicable, implementation evidence, and the
-required public-boundary test. A checked item is not merely designed or demoed.
-The v0.1 profile remains covered by its own frozen corpus and is not repeated
-here.
+Check an item when its contract, fixtures and public-boundary evidence are
+complete. The [operational checklist](../../development/07-IMPLEMENTATION-CHECKLIST.md)
+tracks implementation slices and release promotion. Stages 1–7 record their
+completed release-train milestones. The
+[latest-only policy](../../../docs/compatibility-policy.md) governs current
+execution with `neu "1.0"` and the `/3` pipeline.
 
 ## Stage 1 — profile and foundation (`v0.1.0 -> v0.2.0`)
 
-- [x] V1-BASE-001 — Explicit v0.1 and v1.0 profile dispatch.
-- [x] V1-BASE-002 — v0.1 corpus runs unchanged on every release candidate.
+- [x] V1-BASE-001 — Historical release-train profile dispatch; the current
+  pipeline selects exact `neu "1.0"` and rejects historical selectors.
+- [x] V1-BASE-002 — Historical v0.1 regression baseline and frozen corpus.
 - [x] V1-BASE-003 — v1 diagnostics/limits have stable public families.
 - [x] V1-BASE-004 — No-I/O capture/compile dependency audit.
 - [x] V1-BASE-005 — v1 exclusions reject functions, effects, acquisition, and
@@ -33,13 +35,17 @@ here.
 
 ## Stage 3 — modules (`v0.3.0 -> v0.4.0`)
 
-- [ ] V1-MOD-001 — Exact `neu "1.0"` and qualified module header syntax.
-- [ ] V1-MOD-002 — One source unit per logical module.
-- [ ] V1-MOD-003 — Mandatory aliased logical imports and shared alias namespace.
-- [ ] V1-MOD-004 — Deterministic graph construction and diagnostic ordering.
-- [ ] V1-MOD-005 — SCC collection permits import cycles.
-- [ ] V1-MOD-006 — Missing/self/duplicate/relative/wildcard/re-export imports
+- [x] V1-MOD-001 — Exact `neu "1.0"` and qualified module header syntax.
+- [x] V1-MOD-002 — One source unit per logical module.
+- [x] V1-MOD-003 — Mandatory aliased logical imports and shared alias namespace.
+- [x] V1-MOD-004 — Deterministic graph construction and diagnostic ordering.
+- [x] V1-MOD-005 — SCC collection permits import cycles.
+- [x] V1-MOD-006 — Missing/self/duplicate/relative/wildcard/re-export imports
   fail as specified.
+
+[Stage 3 validation](../../development/evidence/stage3-4-validation.md) records
+the graph milestone. Current [/3 cross-module tests](../../../crates/neutral-test-suite/tests/source_pipeline/cross_module.rs)
+exercise import cycles, qualified access, and independent decoding.
 
 ## Stage 4 — public project semantics (`v0.4.0 -> v0.5.0`)
 
@@ -100,12 +106,10 @@ equivalence are verified. Release promotion remains a separate gate.
 
 ## Stage 8 — authoring and finite composition (`v0.8.0 -> v0.9.0`)
 
-The `v0.8.0` promotion also requires the newly scheduled V1-VOC-005..011
-extension; `v0.9.0` requires V1-CONS-001..016. These are not covered by the
-completed identity items above. Their unchecked contract/implementation/public
-validation tasks live only in the
-[operational checklist](../../development/07-IMPLEMENTATION-CHECKLIST.md), with
-scope in [consumer readiness](CONSUMER-READINESS.md).
+The V1-VOC-005..011 composition extension was qualified in Stage 7. Stage 8
+promotion also requires V1-CONS-001..016, with scope in
+[consumer readiness](CONSUMER-READINESS.md) and remaining work tracked in the
+[operational checklist](../../development/07-IMPLEMENTATION-CHECKLIST.md).
 
 - [ ] V1-AUTH-001 — Exact core/authoring profile compatibility discovery.
 - [ ] V1-AUTH-002 — Deterministic core/vocabulary descriptor catalogue.
@@ -116,18 +120,16 @@ scope in [consumer readiness](CONSUMER-READINESS.md).
   round trip.
 - [ ] V1-AUTH-006 — Generic Editor probe has no compiler-private dependency.
 
-The approved V1-CONS-011..016 extension schedules bounded pure expressions,
-single-`num` exact/rounded decimal arithmetic, typed string/list construction, static/deferred input phases,
-parameterized descriptions, and finite static matrix expansion. Its semantic
-contracts are frozen; delivery remains unchecked until profile activation,
-implementation, independent interpretation, and public-boundary evidence pass.
-General functions, mutation, recursive composition, unbounded loops, and effects
-remain excluded; existing profile behavior is not changed by this plan entry.
-Implement selectors/input phases first, then pure semantics/identities, finite
-composition, and full authoring integration, with evidence per slice. See the
+Current `/3` implements bounded pure expressions, exact and rounded decimal
+arithmetic, typed construction, static/deferred inputs, canonical identities, and
+finite template and matrix expansion. The
+[registered scalar round trip](../../../docs/authoring-matrix-model.md) verifies
+part of V1-AUTH-004 and V1-AUTH-005 for one module. The complete catalogue,
+project overlay and editable graph, multi-source projection, generic Editor
+probe, and full consumer corpus qualification remain open. See the
 [design boundaries](CONSUMER-READINESS.md#stage-8-design-boundaries) for guarded
-dependencies, deferred restriction obligations, normalized logical identity,
-and the separation of source-preserving authoring from expanded semantic IR.
+dependencies, deferred restrictions, and how source-preserving authoring relates
+to expanded semantic IR.
 Require a shared compiler-independent pure evaluator for both static folding and
 explicit deferred bindings, with guarded dependencies, type/restriction checks,
 distinct required/unavailable/null/failure states, independent budgets and safe

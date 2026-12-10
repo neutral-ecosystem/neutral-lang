@@ -19,7 +19,7 @@ The [frozen transcript contract](../specs/contracts/PROJECT-IDENTITY.md) and
 bounded identity layers, validated-reader facts, reader-only probe reporting,
 and independently reproduced literal/adversarial vectors.
 
-Stage 7 also owns the deferred root-to-project-digest invariance and actual
+The Stage 7 checkpoint owns the deferred root-to-project-digest invariance and actual
 incremental/cache-versus-clean equivalence assertions from Stage 6. These are
 verified against actual caller-owned syntax cache execution: changed units,
 fresh vocabulary/controls/source facts, stale-entry rejection, failed-run
@@ -31,10 +31,10 @@ gate in the [implementation checklist](07-IMPLEMENTATION-CHECKLIST.md).
 [V1-VOC-005..011](../specs/contracts/CONSUMER-READINESS.md) add a reviewed,
 versioned bundle schema for lists, nullable values, typed references, closed
 defaults, bounded declarative restrictions, tagged variants, cross-vocabulary
-dependencies, and omission/default origin rules. Carry all new facts through IR,
-reader validation, view closure, and new identity vectors. Preserve old bundle
-schemas, v0 behavior, and frozen identity profiles. Existing Stage 7 evidence
-does not claim this extension is implemented.
+dependencies, and omission/default origin rules. The
+[Stage 7 extension evidence](evidence/stage7-contract-core.md#composition-identity-and-registered-corpus-closure-08-10-2026)
+records production comparisons through IR, reader validation, and view closure.
+Current development uses the [latest-only pipeline](../../docs/compatibility-policy.md).
 
 ### Stage 8 — `v0.8.0 -> v0.9.0`
 
@@ -93,9 +93,14 @@ invent semantic rules that later need to be replicated in the compiler.
 The [design boundaries](../specs/contracts/CONSUMER-READINESS.md#stage-8-design-boundaries)
 govern evaluation phases, structural versus value versus scheduling edges,
 deferred restrictions, normalized identity, and the non-callable template model.
-Operator grammar, numeric precision/rounding and evaluator states are frozen in
-the expression/evaluator/expansion contracts. Independent vectors and compatibility
-remain pending; this execution order is not syntax activation.
+Operator grammar, numeric precision, rounding and evaluator states are frozen
+in the expression, evaluator and expansion contracts. Current `/3` production
+tests compare literal expression results and identity vectors through source,
+wire and independent reading. The
+[single-module authoring round trip](../../docs/authoring-matrix-model.md)
+validates scalar templates, applications and matrices. The full editable graph,
+catalogue and overlay, multi-source projection, and generic Editor probe remain
+open in the [operational checklist](07-IMPLEMENTATION-CHECKLIST.md).
 
 #### Stage 9 handoff
 

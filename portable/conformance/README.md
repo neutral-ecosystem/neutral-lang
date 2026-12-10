@@ -2,63 +2,24 @@
 
 # Neutral v1 conformance
 
-Status: accepted release-train baseline
+[manifest.toml](manifest.toml) registers fixture families and their activation
+status. Each registered case names exact fixture and oracle bytes. The
+[operational checklist](../development/07-IMPLEMENTATION-CHECKLIST.md) records
+the production evidence and remaining promotion gates.
 
-[manifest.toml](manifest.toml) is the activation inventory for the inherited
-v0 suite and v1 delta suites. Each active v1 case must name exact bytes and an
-expected result; no planned inventory entry is passing evidence.
+The [latest-only development policy](../../docs/compatibility-policy.md) applies
+to executable conformance. The current pipeline uses `neu "1.0"` and capture,
+IR and wire `/3`. Historical contracts, vectors and recorded results document
+their original checkpoints. Current tests explicitly reject obsolete selectors.
 
-The v1.0.0 gate requires the full inherited v0 corpus, all v1 fixture/oracle
-families, reviewed canonical identity vectors, and independent Reader, generic
-authoring, and project-neutral consumer-boundary probes. See [the plan](../PLAN.md) and
-[testing rules](../development/04-TESTING-CONFORMANCE.md).
+| Fixture family | Evidence and scope |
+| --- | --- |
+| Composition catalogue and contract | Stage 7 qualified the composite vocabulary and the then-current `/2` project pipeline, including 26 requests, identity vectors and rejection cases. Current `/3` retains the applicable composition semantics. [Stage 7 evidence](../development/evidence/stage7-contract-core.md#composition-identity-and-registered-corpus-closure-08-10-2026) |
+| Expression and finite composition | The 68-case reviewed corpus has named [production test dispositions](../../crates/neutral-test-suite/tests/expression_pipeline/fixtures/registered/dispositions.json). Current [source-to-wire tests](../../crates/neutral-test-suite/tests/expression_pipeline/registered/mod.rs) compile and independently decode applicable cases. Separate [identity/result comparisons](../../crates/neutral-test-suite/tests/expression_pipeline/identity_vectors.rs) use pinned vectors and an independent checker. |
+| Consumer boundary and graphs | The manifest records 32 boundary cases and 31 graph/report cases. [Current consumer tests](../../crates/neutral-test-suite/tests/expression_pipeline/consumer.rs) exercise decoded bindings, guarded demand, restrictions and reports. Full protocol/graph production comparisons remain a Stage 8 gate. |
+| Authoring | The 26 Authoring /1 foundation cases are historical. The registered Authoring /2 matrix fixture passes a [production round trip](../../docs/authoring-matrix-model.md) for a single module with scalar templates, direct applications and matrices. The full editable model, catalogue and generic Editor probe remain open. |
 
-The scheduled [consumer-readiness requirements](../specs/contracts/CONSUMER-READINESS.md)
-add composite vocabulary fixtures before `v0.8.0` and consumer-data/authoring
-fixtures before `v0.9.0`. They are not active manifest entries or passing evidence
-until their schemas, literal outcomes, and identity vectors have been reviewed.
-The `composition-catalogue` suite covers standalone catalogue acceptance/errors
-and legacy migration. The separate required `composition-contract` suite covers
-the explicit successor capture/compiler/codec/reader/probe/identity pipeline.
-Its 26 request cases, five baseline partitions, twelve identity variations and
-eight rejection vectors retain their reviewed byte pins. Production comparisons,
-independent interface framing and hostile/fault/boundary/clean-cache suites are
-documented in the [extension evidence](../development/evidence/stage7-contract-core.md#composition-identity-and-registered-corpus-closure-08-10-2026).
-Frozen contract prose records its original design checkpoint; current activation
-authority is the manifest, review and freeze record. No source-header, fallback
-or compiler CLI selection of the successor pipeline is implied.
-Core acceptance and consumer interpretation failures must have separate oracles;
-no backend execution or external product implementation is required.
-
-The `authoring-foundation` suite registers 26 pinned requests/oracles under
-[AUTHORING/1](../specs/contracts/AUTHORING.md). Its status is `frozen`, not
-`required`: foundation contract/fixture completion does not establish bridge
-implementation, public production comparisons, or the generic Editor probe.
-Existing composition pins remain historical checkpoints and are not regenerated
-when later-stage registry entries are appended. Authoring inputs have their own
-byte pins verified through the active freeze's fixture-corpus section.
-
-The `consumer-boundary` suite freezes 32 literal requests/oracles under
-[Consumer/1](../specs/contracts/CONSUMER-PROFILE.md), with separately checked
-contract/input/oracle byte pins. Selectors, entry discovery, attribution/privacy,
-closure, compatibility, limits and cancellation have literal expected outcomes.
-This is not production validation; graph cases are registered separately below
-and public protocol implementation remains pending. Status is `frozen`, not `required`.
-
-The `consumer-graphs` suite registers 31 literal cases, 13 file-backed source
-inputs and one captured vocabulary under the [example convention](../specs/contracts/EXAMPLE-CONSUMER.md).
-Core-positive inputs compile and independently read; four core-negative families
-have literal NEU-COMP outcomes. Consumer report projections, capability/alternative
-contexts, attribution/privacy and independent exact/one-over controls are pinned,
-but their adapter/comparison is not implemented. This suite is `frozen` only.
-The expression/evaluator/expansion semantic contracts are separately frozen and
-byte-pinned together with successor compatibility and vectors; production activation remains pending.
-
-The frozen `expression-composition-review` suite registers
-[68 approved requests](../specs/fixtures/expressions/cases.json), 42 `.neu`
-files, one vocabulary bundle and independent arithmetic/NHT/CBOR/matrix vectors
-under the [frozen successor compatibility](../specs/contracts/EXPRESSION-PROFILE.md).
-Written approval is recorded in the freeze manifest; candidate-named snapshot
-IDs and embedded labels remain unchanged to preserve accepted bytes. The standalone
-[oracle check](oracles/expressions/README.md) verifies data consistency only;
-production comparisons and activation remain pending. No fixture was regenerated.
+Core acceptance and consumer interpretation have separate oracles. Final
+`v1.0.0` qualification requires the applicable v1 corpus, independent public
+probes, and retained evidence for the final candidate. See the [release plan](../PLAN.md)
+and [testing rules](../development/04-TESTING-CONFORMANCE.md).

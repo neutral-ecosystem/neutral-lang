@@ -6,8 +6,10 @@ Status: accepted
 
 ## Goal
 
-Evolve the working Neutral compiler from `v0.1.0` to `v1.0.0` without breaking
-the frozen `neu "0.1"` language profile. v1 is the portable, multi-file,
+Evolve the working Neutral compiler from `v0.1.0` to `v1.0.0`.
+The [latest-only development policy](../docs/compatibility-policy.md)
+governs the current pipeline and the treatment of frozen profiles.
+v1 is the portable, multi-file,
 data-only language substrate for independent authoring clients and consumers.
 Before `v0.8.0`, add reviewed composite vocabulary contracts; before `v0.9.0`,
 complete their authoring and project-neutral consumer data boundaries. See
@@ -25,7 +27,7 @@ Read this package in the following order:
 
 1. [Architecture](ARCHITECTURE.md) — the v1 boundary and non-goals.
 2. [Requirements](specs/REQUIREMENTS.md) — the portable v1 delta requirement
-   index and inherited-v0 rule.
+   index and historical baseline.
 3. [Contracts](specs/contracts/README.md) — source, project, vocabulary, and
    authoring behavior.
 4. [Decisions](specs/decisions/README.md) — closed architectural choices.
@@ -67,9 +69,10 @@ evidence, limits/fuzz/regression coverage, and release notes. Only a passing
 `.4` may become the next stage's `.0`. For stage 9, `v0.9.4` becomes `v1.0.0`
 only after the whole v1 contract passes; there is no `v0.10.0`.
 
-Package releases do not silently change source-profile semantics. `neu "0.1"`
-continues to select v0.1; `neu "1.0"` is accepted only once the relevant v1
-behavior has been implemented and gated.
+Package releases and source profiles are independent. The current pipeline
+accepts exact `neu "1.0"` source and explicit `/3` capture and artifact
+contracts. Historical implementations and cases remain in release archives
+and frozen records.
 
 ## Nine stages
 
@@ -108,7 +111,8 @@ for every slice.
 
 ## Non-negotiable delivery rules
 
-- Preserve the passing v0.1 corpus and its explicit profile at every release.
+- Preserve historical corpus bytes and explicitly reject obsolete selectors in
+  the current pipeline.
 - Build every v1 feature as request/fixture -> source -> semantics -> IR ->
   reader -> independent probe; do not add parser-only behavior.
 - Keep acquisition, filesystem, network, paths, URLs, credentials, and package
@@ -127,7 +131,8 @@ for every slice.
 
 Every stage must satisfy all of the following before its next `.0` release:
 
-1. The frozen v0.1 corpus still passes for `neu "0.1"`.
+1. The current pipeline passes its required corpus and explicit rejection
+   cases for historical and unknown selectors.
 2. The stage's portable contract, fixtures, expected diagnostics, and identity
    vectors are reviewed before implementation is accepted.
 3. Public APIs use only validated IR/reader or authoring services; no consumer
@@ -141,12 +146,11 @@ Every stage must satisfy all of the following before its next `.0` release:
 
 ## Migration discipline
 
-The v1 work is additive at the implementation-package level, but not an
-implicit extension of v0 source. Existing v0 source remains valid under its
-explicit profile. A v1 source project is captured as a complete logical module
-set and cannot rely on paths, URLs, workspace layout, resolver callbacks, or
-ambient vocabulary discovery. Host mappings and source evidence may differ
-between captures without changing logical project meaning.
+The first stable release establishes the supported compatibility baseline.
+Before that release, the current capture selects the complete logical module
+set under the latest-only policy. Hosts supply the source bytes and vocabulary
+locks explicitly. Host mappings and source evidence may differ between captures
+without changing logical project meaning.
 
 The final release is permitted only when the repository contains a standalone
 portable specification tree, exact conformance inputs and oracles, a public

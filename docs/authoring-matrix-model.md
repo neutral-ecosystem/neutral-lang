@@ -7,9 +7,12 @@ defines template declarations and `instantiate` nodes. The current in-process
 bridge implements a single-module, scalar subset on the capture and artifact
 `/3` pipeline.
 
-## Editable declaration
+## Editable declaration and fixture encoding
 
-| Object | Proposed exact fields |
+The editor uses typed Rust structures. The JSON fixture expresses their
+expected source projection and mappings for an independent test.
+
+| Object | JSON fixture fields |
 | --- | --- |
 | Matrix declaration | `id`, `kind: "matrix"`, `name`, `public`, `target`, `arguments`, `axes`, `filter`, `exclusions` |
 | Axis | `id`, `name`, `values` |
@@ -17,9 +20,9 @@ bridge implements a single-module, scalar subset on the capture and artifact
 | Exclusion member | `axis`, `value` |
 
 - `name` is the authored expansion prefix. `target` is the visible template's
-  declaration ID. Arguments are the explicitly supplied named expressions in
-  template parameter order. The compiler checks argument coverage, types and parameter
-  phases. Omitted arguments are represented by their absence from the array.
+  declaration ID. The Rust model preserves explicitly supplied named arguments
+  in source order. The compiler checks argument coverage, types and parameter
+  phases. Omitted arguments have no entry in the array.
 - Each axis has a model-local binder ID and a typed expression for its static
   list. Axis declarations and list elements retain their order. Axis references
   in arguments and the filter use existing `bound` nodes keyed by binder ID.

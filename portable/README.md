@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Neutral v1 portable implementation seed
+# Neutral v1 portable implementation plan
 
 Status: accepted release-train baseline
 
@@ -13,8 +13,9 @@ The release train and its non-negotiable gates are in [PLAN.md](PLAN.md).
 [ARCHITECTURE.md](ARCHITECTURE.md) states the target boundaries, and
 [ROADMAP.md](ROADMAP.md) provides the milestone view.
 
-This is intentionally not a claim that v1 is implemented or conformant. The
-portable requirements, contracts, decisions, development pipeline, and
-conformance activation manifest are present. Exact fixture bytes, diagnostic
-oracles, identity vectors, and execution evidence are stage-owned release
-assets and must be complete before `v1.0.0`.
+Current development uses `neu "1.0"` and the `/3` capture and artifact pipeline
+under the [latest-only policy](../docs/compatibility-policy.md). Use the
+[implementation checklist](development/07-IMPLEMENTATION-CHECKLIST.md) for
+completed work and open gates, and the [conformance inventory](conformance/README.md)
+for the status of each fixture family. Final `v1.0.0` promotion requires the
+complete public-boundary evidence and release qualification recorded there.

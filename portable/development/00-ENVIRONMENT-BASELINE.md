@@ -17,8 +17,9 @@ not a new source language.
 
 - Pin and record the Rust toolchain, formatter, linter, dependency policy, CI
   image, and conformance command line used for each release gate.
-- Keep the v0.1 corpus executable under explicit `neu "0.1"` selection at every
-  v0.x and v1 candidate release.
+- Preserve the v0.1 corpus and its release evidence as a historical baseline.
+  The [latest-only policy](../../docs/compatibility-policy.md) governs current
+  execution and historical selector rejection.
 - Make profile dispatch explicit before accepting `neu "1.0"`; a compiler
   release number must never reinterpret an existing v0 source file.
 - Keep capture/semantic compilation pure after the host supplies bytes. Tests

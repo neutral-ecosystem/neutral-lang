@@ -2,10 +2,11 @@
 
 # Expressions and finite expansion — frozen corpus
 
-This directory owns file-backed review inputs for V1-CONS-011..016, not an
-implemented language extension. [EXPRESSION-PROFILE](../../contracts/EXPRESSION-PROFILE.md)
-freezes capture/IR/wire/identity /3 and authoring /2. Existing profiles never
-select these forms by source spelling, package version or fallback.
+This directory owns frozen review inputs for V1-CONS-011..016.
+[EXPRESSION-PROFILE](../../contracts/EXPRESSION-PROFILE.md) defines current
+capture/IR/wire/identity /3 and authoring /2. The
+[registered production tests](../../../../crates/neutral-test-suite/tests/expression_pipeline/registered/mod.rs)
+compare applicable source cases through the compiler and independent decoder.
 
 - `positive/`: arithmetic, guards, matching, construction, input/output values,
   restrictions, definition-scoped templates and finite matrices.
@@ -58,6 +59,9 @@ identity framing, source amendment and literal vectors were approved on 12-10-20
 The suite is `frozen`, not `required`. Embedded candidate status strings and
 candidate-named IDs are retained as part of the reviewed immutable snapshots;
 [freeze.toml](../../contracts/freeze.toml) and the manifest govern acceptance.
-Full production comparisons and hostile/fault/boundary tests
-remain activation requirements; no current compiler acceptance is implied by a
-positive filename. Historical fixture bytes remain untouched.
+The [source and authoring dispositions](../../../../crates/neutral-test-suite/tests/expression_pipeline/fixtures/registered/dispositions.json)
+identify historical cases and authoring vectors outside the production
+comparison. The separate [scalar matrix round trip](../../../../docs/authoring-matrix-model.md)
+covers a single-module Authoring /2 subset. The
+[operational checklist](../../../development/07-IMPLEMENTATION-CHECKLIST.md)
+tracks the remaining corpus and final qualification work.

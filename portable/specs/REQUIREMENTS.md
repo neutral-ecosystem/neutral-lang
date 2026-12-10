@@ -6,8 +6,9 @@ Status: accepted portable baseline
 
 ## Baseline and scope
 
-v1 inherits v0.1 without copying it. `neu "0.1"` remains frozen; a v1 compiler
-must not reinterpret it. v1 adds only project composition and language tooling
+The frozen v0.1 profile is the historical baseline. The
+[latest-only policy](../../docs/compatibility-policy.md) selects the current
+`neu "1.0"` and `/3` pipeline. v1 adds project composition and language tooling
 infrastructure. It assigns no authoring-client UX, consumer execution, command, provider,
 secret, authorization, acquisition, or runtime-effect meaning.
 
@@ -41,7 +42,7 @@ secret, authorization, acquisition, or runtime-effect meaning.
 
 | Group | Mandatory behavior | Contract |
 | --- | --- | --- |
-| Base and compatibility | Preserve v0.1; select profiles explicitly; map each v0 extension to a v1 delta. | [Source](contracts/SOURCE.md) |
+| Base and compatibility | Select the current profile explicitly, reject historical selectors, and preserve the frozen v0.1 evidence. | [Source](contracts/SOURCE.md), [current profile](contracts/EXPRESSION-PROFILE.md) |
 | Capture and limits | Host-completed request; complete supplied closure; exact locks; no resolver callback/I/O; independent bounds. | [Project](contracts/PROJECT.md) |
 | Modules and visibility | Logical modules; aliases; SCCs; no wildcard/relative imports or re-exports; private-by-default public closure. | [Source](contracts/SOURCE.md) |
 | Semantics and IR | Cross-module reuse/ref validation; complete project IR; reader; source maps/provenance; separate views. | [Project](contracts/PROJECT.md) |

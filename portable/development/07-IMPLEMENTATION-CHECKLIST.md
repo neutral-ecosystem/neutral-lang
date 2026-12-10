@@ -18,8 +18,15 @@ completion record; temporary implementation plans are not required to retain
 the development policy.
 The cutover is implemented and fast-validated on 25-10-2026: current CLI,
 formatter, cache, independent reader/probe and tool harnesses use `/3` only;
-877 tests and CI pass. Fresh coverage/mutation/fuzz/controlled-performance
-qualification and unrelated Stage 8–9 gates remain open.
+877 tests and CI passed at that checkpoint.
+
+Current Stage 8 status: the `/3` source-to-artifact pipeline, pure evaluation,
+finite expansion, independent reading, and syntax-cache behavior have production
+coverage. The [single-module authoring round trip](../../docs/authoring-matrix-model.md)
+also passes. Full consumer protocol/graph comparisons, broader authoring and the
+generic Editor probe, and final candidate qualification remain open. The
+[contract checklist](../specs/contracts/v1-checklist.md) summarizes requirement
+groups, and the [validation ledger](06-VALIDATION-LEDGER.md) records milestones.
 
 Qualification repair (28-10-2026): a focused rerun catches all 32 survivors from
 the latest full mutation run. Added tests pin import classification, raw decoder
@@ -405,15 +412,13 @@ those tests alone does not establish implementation or validation of the extensi
 - [x] Implement and test the separate composition catalogue boundary and shared
   raw IR model: composite vocabulary types, variants, exact dependency closure,
   closed defaults/restrictions, presence distinctions, limits and cancellation.
-  This sub-step does not activate source syntax, project IR/wire/identities,
-  reader/probe integration, or full extension conformance.
+  The complete source and artifact evidence is recorded in the later Stage 7
+  gates below.
 - [x] Expose public composition catalogue facts through compiler-independent
   reader APIs, with exact revision lookup and private-type/debug redaction.
-  Complete project/wire/probe/view/provenance integration remains pending.
 - [x] Register byte-pinned standalone positive/negative/boundary/migration
   catalogue inputs and literal oracles; runtime copies pass without the portable
-  plan. Full source/project/wire activation remains pending; successor identity
-  design vectors are registered separately below.
+  plan. The successor identity vectors are registered separately below.
 - [x] Share closed supplied-value materialization with the default validator;
   validate variant lists and restrictions, preserve optional absence/explicit
   null/defaulted origins, and keep materialized meaning separate from origin facts.
@@ -562,6 +567,9 @@ not permission to implement every subsystem before testing any of them.
 
 ### `v0.8.1` — contract and fixture gate
 
+This section records the contract-freeze checkpoint. Current production
+comparisons and open gates are tracked under `v0.8.2` and later.
+
 - [x] Freeze profile discovery, descriptor catalogue, overlay, editable model,
   mappings, projection, formatting, diagnostics, and authoring limits.
   Foundation: [AUTHORING/1](../specs/contracts/AUTHORING.md), pinned in the
@@ -570,13 +578,13 @@ not permission to implement every subsystem before testing any of them.
   round-trip, and mismatch fixtures.
   [26 literal requests](../specs/fixtures/authoring/foundation.json) and
   [oracles](../conformance/oracles/authoring/foundation.json) are registered as
-  frozen, not required-active; production comparisons remain implementation work.
+  frozen for the Authoring /1 foundation.
 - [x] Freeze [V1-CONS-001..010](../specs/contracts/CONSUMER-READINESS.md):
   operation/input/result/resource data, explicit prerequisites/output connections,
   structured conditions/deferred inputs, symbolic handles, capability/mapping
   descriptions, validation reports, and consumer/core ownership boundaries.
   [Consumer/1](../specs/contracts/CONSUMER-PROFILE.md) freezes the protocol and
-  ownership boundaries; production implementation remains pending.
+  ownership boundaries.
 - [x] Freeze field/element source attribution, typed member selectors, explicit
   entry discovery, self-contained artifact contracts, required-feature negotiation,
   and the producer/reader compatibility matrix with literal fixture oracles.
@@ -590,7 +598,7 @@ not permission to implement every subsystem before testing any of them.
   rejection from core-valid consumer cycle, availability and capability failures.
   [31 literal cases](../specs/fixtures/consumer/graphs/cases.json), 13 source files,
   one captured bundle and [reports](../conformance/oracles/consumer/graphs.json)
-  are pinned as frozen-only; consumer implementation/comparison remains pending.
+  are pinned as frozen. Full corpus comparisons are tracked in the consumer gate.
 - [x] Freeze approved V1-CONS-011..016: pure comparisons/Boolean expressions,
   conditional selection/exhaustive matching, single-`num` deterministic decimal
   arithmetic with approximate nonterminating division, typed string/list
@@ -603,7 +611,6 @@ not permission to implement every subsystem before testing any of them.
   Approved and frozen on 12-10-2026: [expressions](../specs/contracts/EXPRESSIONS.md),
   [evaluator](../specs/contracts/EVALUATOR.md), [expansion](../specs/contracts/EXPANSION.md).
   Reviewed bytes are pinned in [freeze.toml](../specs/contracts/freeze.toml).
-  Compatibility/vectors and implementation remain separate gates; syntax is not activated.
 - [x] Freeze the shared pure evaluator contract: explicit typed bindings;
   validated value, required-bindings and unavailable/failure states; guarded
   dependencies; retained restrictions; independent work/depth/numeric/output
@@ -620,14 +627,13 @@ not permission to implement every subsystem before testing any of them.
   and [authoring projections/rejections](../specs/fixtures/expressions/authoring-vectors.json)
   are registered and independently checked. Written compatibility/source-amendment
   and literal-byte approval is recorded in [freeze.toml](../specs/contracts/freeze.toml).
-  Registration is not production conformance; activation remains pending.
 - [x] Freeze the [Stage 8 design boundaries](../specs/contracts/CONSUMER-READINESS.md#stage-8-design-boundaries):
   guarded static/deferred evaluation, structural/value/scheduling edge separation,
   retained restriction obligations, normalized static/expanded logical identity,
   non-callable template semantics, and distinct source-authoring/semantic IR views.
   Approved and byte-pinned on 12-10-2026 in [freeze.toml](../specs/contracts/freeze.toml).
-  Public template contracts remain inspectable, not executable; implementation
-  and production conformance remain unchecked below.
+  Public template contracts are inspectable data. Production evidence is
+  tracked in the implementation and validation gates below.
 
 ### `v0.8.2` — core implementation gate
 
@@ -711,10 +717,9 @@ Slice 1 — consumer contract foundation:
   cannot leak stale syntax. Independent probe contracts, guarded ports and literal
   consumer reports agree after wire decoding; roots and binding revisions do not
   rewrite complete identities. CI PR passes 1,346 tests (zero skipped) and doctests.
-  Remaining: consumer/authoring corpus gates and final
-  unchanged-input campaigns. Integration
-  examples do not replace these requirements or complete later plan tasks.
-  This gate remains open and `/3` is not activated.
+  The current `/3` reader supports these operations. The full registered consumer
+  protocol/graph corpus, broader authoring coverage, and final candidate
+  qualification keep this broader item open.
 
 - [x] Register current expression source/decoder/consumer fuzz paths and
   runtime-owned seeds; extend reviewed mutation scope without lowering thresholds.
@@ -734,9 +739,9 @@ Slice 1 — consumer contract foundation:
   All 995 tests, doctests, formatting and warning-free Clippy pass (13-11-2026).
   The remaining 48 mutation survivors are addressed; focused current-code reruns
   cover 78 affected mutations with 76 caught, two unviable and zero missed/timeouts.
-  Fresh full coverage, mutation, fuzz and controlled release/soak measurements
-  remain required on final inputs.
-  Task 11 and activation stay open.
+  Final qualification uses receipts that match the release candidate. The
+  [quality workflow](../../docs/quality-and-analysis.md) defines the required
+  release measurements and optional analysis profiles.
 
 Slice 2 — pure semantics and identity:
 
