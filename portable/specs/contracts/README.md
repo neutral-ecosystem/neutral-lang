@@ -27,7 +27,7 @@ and the [v1 checklist](v1-checklist.md) for implementation and conformance statu
 - [AUTHORING.md](AUTHORING.md): frozen separately versioned authoring foundation,
   closed model/metadata, stale revisions, deterministic projection/mappings,
   diagnostics and controls. The 26 foundation cases target Authoring /1.
-  [Current scalar matrix authoring](../../../docs/authoring-matrix-model.md)
+  [Current source-backed authoring](../../../docs/authoring-matrix-model.md)
   uses Authoring /2 over capture /3.
 - [CONSUMER-READINESS.md](CONSUMER-READINESS.md): scheduled `v0.8.0` composite
   vocabulary schema and `v0.9.0` project-neutral reader/authoring data boundaries;

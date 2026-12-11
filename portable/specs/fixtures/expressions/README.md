@@ -60,8 +60,10 @@ The suite is `frozen`, not `required`. Embedded candidate status strings and
 candidate-named IDs are retained as part of the reviewed immutable snapshots;
 [freeze.toml](../../contracts/freeze.toml) and the manifest govern acceptance.
 The [source and authoring dispositions](../../../../crates/neutral-test-suite/tests/expression_pipeline/fixtures/registered/dispositions.json)
-identify historical cases and authoring vectors outside the production
-comparison. The separate [scalar matrix round trip](../../../../docs/authoring-matrix-model.md)
-covers a single-module Authoring /2 subset. The
+identify historical and JSON-specific fixture cases. The
+[production typed comparisons](../../../../crates/neutral-test-suite/tests/expression_pipeline/registered/authoring.rs)
+check three exact source and mapping projections and four malformed edits.
+The [current bridge](../../../../docs/authoring-matrix-model.md) also tests
+multi-source and matrix edits. The
 [operational checklist](../../../development/07-IMPLEMENTATION-CHECKLIST.md)
 tracks the remaining corpus and final qualification work.

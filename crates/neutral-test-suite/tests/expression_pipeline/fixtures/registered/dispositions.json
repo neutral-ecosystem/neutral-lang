@@ -12,49 +12,14 @@
   ],
   "blocked_authoring_vectors": [
     {
-      "id": "deferred-guard",
-      "family": "valid",
-      "reason": "Separate authoring/editable-model implementation gate; no production GUI or model-projection comparison is claimed by headless qualification."
-    },
-    {
-      "id": "public-template",
-      "family": "valid",
-      "reason": "Separate authoring/editable-model implementation gate; no production GUI or model-projection comparison is claimed by headless qualification."
-    },
-    {
-      "id": "unicode-byte-mapping",
-      "family": "valid",
-      "reason": "Separate authoring/editable-model implementation gate; no production GUI or model-projection comparison is claimed by headless qualification."
-    },
-    {
       "id": "unknown-model-field",
       "family": "invalid",
-      "reason": "Separate authoring/editable-model implementation gate; no production GUI or model-projection comparison is claimed by headless qualification."
+      "reason": "The current production API accepts closed Rust values. Unknown JSON members are checked by the independent interchange oracle."
     },
     {
       "id": "old-model-profile",
       "family": "invalid",
-      "reason": "Separate authoring/editable-model implementation gate; no production GUI or model-projection comparison is claimed by headless qualification."
-    },
-    {
-      "id": "orphan-input",
-      "family": "invalid",
-      "reason": "Separate authoring/editable-model implementation gate; no production GUI or model-projection comparison is claimed by headless qualification."
-    },
-    {
-      "id": "orphan-binder",
-      "family": "invalid",
-      "reason": "Separate authoring/editable-model implementation gate; no production GUI or model-projection comparison is claimed by headless qualification."
-    },
-    {
-      "id": "duplicate-node-id",
-      "family": "invalid",
-      "reason": "Separate authoring/editable-model implementation gate; no production GUI or model-projection comparison is claimed by headless qualification."
-    },
-    {
-      "id": "missing-argument",
-      "family": "invalid",
-      "reason": "Separate authoring/editable-model implementation gate; no production GUI or model-projection comparison is claimed by headless qualification."
+      "reason": "The current production API accepts closed Rust values. Historical JSON model schema selection is checked by the independent interchange oracle."
     }
   ]
 }

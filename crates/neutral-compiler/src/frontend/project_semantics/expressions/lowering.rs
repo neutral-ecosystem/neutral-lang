@@ -27,10 +27,10 @@
 use super::{
     B, Budget, CompositionOrigin, CompositionResourceFacts, E, Edge, ExpansionAttribution,
     Expression, ExpressionAttribution, ExpressionBody, ExpressionDeclaration, ExpressionProjectIr,
-    ExpressionResourceFacts, ModuleSymbolIdentity, N, NormalizedBinding, ProjectProvenance,
+    ExpressionResourceFacts, Lex, ModuleSymbolIdentity, N, NormalizedBinding, ProjectProvenance,
     ProjectResourceFacts, ProjectSourceMap, PublicTemplate, Root, S, SemanticDigest,
     SourceLocation, State, T, TemplateParameter, TryClone, V, alloc, composition_error, copy_slice,
-    error, evaluation_error, expression_profile, grow, normalize_binding_with_budget,
+    error, evaluation_error, expression_profile, grow, normalize_binding_with_budget, parser,
     prepare_expression_model,
 };
 // Bring the `crate::frontend::expression_codes as ec` definitions into this module’s scope.
@@ -574,12 +574,18 @@ impl State<'_, '_> {
                             &mut ir.provenance,
                         )?;
                         self.source_reuse_edges(&d.identity, value, &mut ir.provenance)?;
+                        let tokens = self.bindings.get(&d.identity).and_then(|syntax| {
+                            syntax.axes.is_empty().then_some(syntax.tokens.as_slice())
+                        });
                         materialized_origins(
                             &mut self.budget,
                             &d.identity,
                             value,
                             &mut Vec::new(),
-                            location,
+                            OriginSource {
+                                location: Some(location),
+                                tokens,
+                            },
                             &mut ir.origins,
                         )?;
                     }
@@ -996,13 +1002,65 @@ fn tree_edges(
     }
     Ok(())
 }
-/// Records canonical supplied/null/omitted occurrences at checked original source coordinates.
+/// Original construction evidence. An absent location denotes an inherited default.
+#[derive(Clone, Copy)]
+struct OriginSource<'a> {
+    /// Validated declaring source occurrence for a supplied value.
+    location: Option<SourceLocation>,
+    /// Construction syntax when it can be paired directly with the resulting value.
+    tokens: Option<&'a [Lex<'a>]>,
+}
+
+impl<'a> OriginSource<'a> {
+    /// Selects child syntax or marks a field proven to come from a contract default.
+    fn child(self, tokens: Option<&'a [Lex<'a>]>, defaulted: bool) -> Self {
+        Self {
+            location: self.location.filter(|_| !defaulted),
+            tokens,
+        }
+    }
+
+    /// Pairs original direct construction members with their materialized counterparts.
+    fn members(
+        self,
+        open: &str,
+        close: &str,
+        budget: &mut Budget<'_>,
+    ) -> Result<Option<Vec<&'a [Lex<'a>]>>, E> {
+        let Some(mut tokens) = self.tokens else {
+            return Ok(None);
+        };
+        while let Some(first) = tokens.first() {
+            budget.charge(tokens.len() as u64)?;
+            let mut cursor = 0;
+            if first.spelling == "(" {
+                let inner = parser::group(tokens, &mut cursor, "(", ")")?;
+                if cursor != tokens.len() {
+                    break;
+                }
+                tokens = inner;
+            } else if first.spelling == open {
+                let inner = parser::group(tokens, &mut cursor, open, close)?;
+                if cursor == tokens.len() {
+                    budget.retain::<&[Lex<'_>]>(inner.len())?;
+                    return parser::split(inner).map(Some);
+                }
+                break;
+            } else {
+                break;
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// Records canonical supplied/null/omitted/defaulted occurrences.
 fn materialized_origins(
     budget: &mut Budget<'_>,
     owner: &ModuleSymbolIdentity,
     value: &V,
     path: &mut Vec<P>,
-    location: SourceLocation,
+    source: OriginSource<'_>,
     origins: &mut Vec<CompositionOrigin>,
 ) -> Result<(), E> {
     // Debit traversal work and observe cancellation before continuing.
@@ -1015,16 +1073,19 @@ fn materialized_origins(
     origins.push(CompositionOrigin {
         binding: budget.copy_symbol(owner)?,
         path: alloc(path.try_clone())?,
-        kind: if matches!(value, V::Null) {
+        kind: if source.location.is_none() {
+            K::Defaulted
+        } else if matches!(value, V::Null) {
             K::ExplicitNull
         } else {
             K::Supplied
         },
-        attribution: Some(CompositionAttribution::Source(location)),
+        attribution: source.location.map(CompositionAttribution::Source),
     });
     // Select the rule for the current form of `value`.
     match value {
         V::List(items) => {
+            let members = source.members("[", "]", budget)?;
             // Visit each `(i, item)` from `items.iter().enumerate()` in its existing order.
             for (i, item) in items.iter().enumerate() {
                 budget.retain::<P>(1)?;
@@ -1032,12 +1093,21 @@ fn materialized_origins(
                 grow(path, 1)?;
                 // Append the constructed entry to `path`.
                 path.push(P::Element(i as u64));
-                materialized_origins(budget, owner, item, path, location, origins)?;
+                let tokens = members.as_ref().and_then(|parts| parts.get(i)).copied();
+                materialized_origins(
+                    budget,
+                    owner,
+                    item,
+                    path,
+                    source.child(tokens, false),
+                    origins,
+                )?;
                 // Remove the last entry from `path`.
                 path.pop();
             }
         }
         V::Record(fields) => {
+            let members = source.members("{", "}", budget)?;
             // Visit each `(name, item)` from `fields` in its existing order.
             for (name, item) in fields {
                 budget.retain::<P>(1)?;
@@ -1047,7 +1117,9 @@ fn materialized_origins(
                 path.push(P::Field(budget.copy_text(name)?));
                 // Use the item when `item` supplies it.
                 if let Some(item) = item {
-                    materialized_origins(budget, owner, item, path, location, origins)?;
+                    let tokens = origin_member(members.as_deref(), name, budget)?;
+                    let child = source.child(tokens, members.is_some() && tokens.is_none());
+                    materialized_origins(budget, owner, item, path, child, origins)?;
                 } else {
                     budget.retain::<CompositionOrigin>(1)?;
                     charge_path(budget, path)?;
@@ -1057,8 +1129,12 @@ fn materialized_origins(
                     origins.push(CompositionOrigin {
                         binding: budget.copy_symbol(owner)?,
                         path: alloc(path.try_clone())?,
-                        kind: K::OmittedOptional,
-                        attribution: Some(CompositionAttribution::Source(location)),
+                        kind: if source.location.is_none() {
+                            K::Defaulted
+                        } else {
+                            K::OmittedOptional
+                        },
+                        attribution: source.location.map(CompositionAttribution::Source),
                     });
                 }
                 // Remove the last entry from `path`.
@@ -1066,18 +1142,43 @@ fn materialized_origins(
             }
         }
         V::Variant { payload, .. } => {
+            let members = source.members("{", "}", budget)?;
             budget.retain::<P>(1)?;
             // Reserve space for the next entries before extending the collection.
             grow(path, 1)?;
             // Append the constructed entry to `path`.
             path.push(P::Payload);
-            materialized_origins(budget, owner, payload, path, location, origins)?;
+            let tokens = origin_member(members.as_deref(), "payload", budget)?;
+            materialized_origins(
+                budget,
+                owner,
+                payload,
+                path,
+                source.child(tokens, false),
+                origins,
+            )?;
             // Remove the last entry from `path`.
             path.pop();
         }
         _ => {}
     }
     Ok(())
+}
+
+/// Locates the expression following an original member name and colon.
+fn origin_member<'a>(
+    members: Option<&[&'a [Lex<'a>]]>,
+    name: &str,
+    budget: &mut Budget<'_>,
+) -> Result<Option<&'a [Lex<'a>]>, E> {
+    let Some(members) = members else {
+        return Ok(None);
+    };
+    budget.charge(members.len() as u64 + name.len() as u64)?;
+    Ok(members
+        .iter()
+        .find(|tokens| tokens.first().is_some_and(|token| token.spelling == name))
+        .and_then(|tokens| tokens.get(2..)))
 }
 
 /// Path copies retain each owned field spelling before allocating a companion.

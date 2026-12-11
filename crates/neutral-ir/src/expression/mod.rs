@@ -58,7 +58,7 @@ pub struct Expression {
 /// Owned typed selector data; never implicitly unwraps null or follows a reference.
 /// A structurally valid path can still be unavailable for a future result. Shape,
 /// type-mode legality and value availability are separate validation questions.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SelectorSegment {
     /// Exact record member.
     Field(String),

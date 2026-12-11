@@ -10,6 +10,7 @@ use neutral_semantics::{
 };
 use serde_json::{Value as J, json};
 
+mod authoring;
 mod evaluation;
 mod requests;
 
@@ -424,36 +425,5 @@ fn compare_identities(
                 .unwrap()
                 .identity(),
         expected["logical_identity_equal"].as_bool().unwrap()
-    );
-}
-
-/// Authoring vectors remain named blockers, not fake production passes from oracle self-checks.
-#[test]
-fn integration_registered_authoring_vectors_have_explicit_blocking_dispositions() {
-    let vectors: J = serde_json::from_str(&input("authoring-vectors.json")).unwrap();
-    let dispositions: J = serde_json::from_str(&input("dispositions.json")).unwrap();
-    let mut expected = std::collections::BTreeSet::new();
-    for family in ["valid", "invalid"] {
-        for vector in vectors[family].as_array().unwrap() {
-            assert!(expected.insert((family, vector["id"].as_str().unwrap())));
-        }
-    }
-    let records = dispositions["blocked_authoring_vectors"]
-        .as_array()
-        .unwrap();
-    let actual: std::collections::BTreeSet<_> = records
-        .iter()
-        .map(|record| {
-            assert_ne!(record["reason"].as_str().unwrap(), "");
-            (
-                record["family"].as_str().unwrap(),
-                record["id"].as_str().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(actual.len(), records.len(), "duplicate blocker");
-    assert_eq!(
-        actual, expected,
-        "every authoring case is explicitly blocked until its separate production gate"
     );
 }

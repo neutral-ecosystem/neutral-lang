@@ -98,8 +98,8 @@ and the independent probe and reader expose typed entries, selectors, origins,
 and guarded dependencies from decoded artifacts. The current pipeline also
 supports pure evaluation and finite expansion.
 
-The [matrix authoring bridge](authoring-matrix-model.md) supports a single-module
-scalar round trip. Full authoring and the generic Editor probe, complete
+The [current authoring bridge](authoring-matrix-model.md) supports typed
+multi-source edits and the matrix round trip. Full authoring and the generic Editor probe, complete
 consumer-corpus comparisons, and final release qualification remain open in the
 [operational checklist](../portable/development/07-IMPLEMENTATION-CHECKLIST.md).
 

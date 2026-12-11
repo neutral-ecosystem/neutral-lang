@@ -97,10 +97,11 @@ Operator grammar, numeric precision, rounding and evaluator states are frozen
 in the expression, evaluator and expansion contracts. Current `/3` production
 tests compare literal expression results and identity vectors through source,
 wire and independent reading. The
-[single-module authoring round trip](../../docs/authoring-matrix-model.md)
-validates scalar templates, applications and matrices. The full editable graph,
-catalogue and overlay, multi-source projection, and generic Editor probe remain
-open in the [operational checklist](07-IMPLEMENTATION-CHECKLIST.md).
+[current authoring bridge](../../docs/authoring-matrix-model.md)
+validates templates, applications and matrices, plus typed edits and mappings
+across multiple sources. Catalogue, overlay and editable graph completion and
+the generic Editor probe remain open in the
+[operational checklist](07-IMPLEMENTATION-CHECKLIST.md).
 
 #### Stage 9 handoff
 

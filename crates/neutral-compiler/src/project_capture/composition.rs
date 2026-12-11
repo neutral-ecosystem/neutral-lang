@@ -159,6 +159,29 @@ impl CapturedCompositionProject {
         Arc::clone(&self.catalogue)
     }
 
+    /// Borrows the same validated contracts in canonical owner order.
+    pub(crate) fn bundles(&self) -> &[neutral_ir::composition::CompositionBundle] {
+        self.catalogue.bundles()
+    }
+
+    /// Borrows direct source aliases without exposing mutable lock or catalogue state.
+    pub(crate) fn vocabulary_aliases<'a>(
+        &'a self,
+        module: &str,
+    ) -> impl Iterator<Item = (&'a str, &'a VocabularyIdentity)> + use<'a> {
+        let bundles = self.bundles();
+        self.aliases
+            .get(module)
+            .into_iter()
+            .flat_map(OrderedMap::iter)
+            .filter_map(move |(alias, identity)| {
+                let index = bundles
+                    .binary_search_by(|bundle| bundle.identity.identity().cmp(identity))
+                    .ok()?;
+                Some((alias.as_str(), &bundles[index].identity))
+            })
+    }
+
     /// Resolves a module-local source alias to its canonical exact vocabulary owner.
     ///
     /// Returns no contract when the module or alias is absent. Transitive dependencies

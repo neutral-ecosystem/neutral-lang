@@ -111,7 +111,8 @@ promotion also requires V1-CONS-001..016, with scope in
 [consumer readiness](CONSUMER-READINESS.md) and remaining work tracked in the
 [operational checklist](../../development/07-IMPLEMENTATION-CHECKLIST.md).
 
-- [ ] V1-AUTH-001 — Exact core/authoring profile compatibility discovery.
+- [x] V1-AUTH-001 — Exact core/authoring profile compatibility discovery for the
+  current `/3` pipeline.
 - [ ] V1-AUTH-002 — Deterministic core/vocabulary descriptor catalogue.
 - [ ] V1-AUTH-003 — Revision-bound project descriptor overlay; separate
   vocabulary metadata changes presentation only, never semantics or identity.
@@ -123,10 +124,11 @@ promotion also requires V1-CONS-001..016, with scope in
 Current `/3` implements bounded pure expressions, exact and rounded decimal
 arithmetic, typed construction, static/deferred inputs, canonical identities, and
 finite template and matrix expansion. The
-[registered scalar round trip](../../../docs/authoring-matrix-model.md) verifies
-part of V1-AUTH-004 and V1-AUTH-005 for one module. The complete catalogue,
-project overlay and editable graph, multi-source projection, generic Editor
-probe, and full consumer corpus qualification remain open. See the
+[current authoring bridge](../../../docs/authoring-matrix-model.md) verifies typed
+ports, edit actions, comments with model anchors, editable dependency directives,
+revision-bound presentation, and multi-source projection with UTF-8 mappings.
+The generic Editor probe and full consumer corpus qualification remain open.
+See the
 [design boundaries](CONSUMER-READINESS.md#stage-8-design-boundaries) for guarded
 dependencies, deferred restrictions, and how source-preserving authoring relates
 to expanded semantic IR.

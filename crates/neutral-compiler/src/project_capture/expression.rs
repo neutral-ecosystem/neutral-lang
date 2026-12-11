@@ -96,6 +96,23 @@ impl CapturedExpressionProjectRequest {
             expansion_limits,
         }
     }
+
+    /// Replaces the bytes of an existing source, preserving the captured closure.
+    pub(crate) fn replace_source(
+        &mut self,
+        module: &str,
+        bytes: Vec<u8>,
+    ) -> Result<(), ExpressionCaptureFailure> {
+        let source = self
+            .envelope
+            .sources
+            .iter_mut()
+            .find(|source| source.module_id == module)
+            .ok_or(ExpressionCaptureFailure::Unsupported)?;
+        source.bytes = bytes;
+        source.expected_digest = None;
+        Ok(())
+    }
 }
 
 /// Complete immutable bytes/catalogue and exact /3 policies, without evaluator bindings.

@@ -9,7 +9,7 @@ use neutral_vocabulary::{VocabularyLock, composition};
 use serde_json::{Value, json};
 
 /// Builds a diamond of explicit inert captured bundles, including finite choices.
-fn vocabularies() -> Vec<CapturedVocabularyInput> {
+pub(super) fn vocabularies() -> Vec<CapturedVocabularyInput> {
     let mut domain: Value = serde_json::from_slice(include_bytes!("fixtures/domain.json")).unwrap();
     domain["dependencies"] =
         json!([{"identity":"Base","version":"1.0.0"},{"identity":"Common","version":"1.0.0"}]);

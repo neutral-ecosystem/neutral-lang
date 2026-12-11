@@ -29,6 +29,7 @@ use neutral_reader::{
 };
 use neutral_vocabulary::{VocabularyLimits, composition::CompositionLimits};
 
+mod authoring;
 mod bounds;
 mod cache;
 mod consumer;

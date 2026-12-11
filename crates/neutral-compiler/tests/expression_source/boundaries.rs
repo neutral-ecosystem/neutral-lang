@@ -234,7 +234,7 @@ fn two_field_variant_constructor_requires_tag_and_payload() {
 /// Closed nominal defaults recursively preserve scalar, null and composite values.
 #[test]
 fn nested_record_defaults_and_origins_preserve_null_and_composite_values() {
-    let ir = compile("record Child { num amount = 2 }\nvariant Choice { string ready, num failed }\nrecord Config { num count = 3, string label = \"ok\", bool enabled = true, url endpoint = \"opaque\", path file = \"../x\", num? absent = null, List<num> values = [1, 2], Child child = {}, Choice choice = { tag: \"ready\", payload: \"yes\" } }\nConfig config = {}").unwrap();
+    let ir = compile("record Child { num amount = 2 }\nvariant Choice { string ready, num failed }\nrecord Config { num count = 3, string label = \"ok\", bool enabled = true, url endpoint = \"opaque\", path file = \"../x\", num? absent = null, List<num> values = [1, 2], Child child = {}, Choice choice = { tag: \"ready\", payload: \"yes\" } }\nConfig config = {}\nConfig explicit = { absent: null }").unwrap();
     assert_eq!(
         value(&ir, "config"),
         &V::Record(vec![
@@ -270,14 +270,21 @@ fn nested_record_defaults_and_origins_preserve_null_and_composite_values() {
         origins
             .iter()
             .any(|o| o.path == [ValuePathSegment::Field("absent".into())]
-                && o.kind == ValueOriginKind::ExplicitNull)
+                && o.kind == ValueOriginKind::Defaulted)
     );
     assert!(origins.iter().any(|o| o.path
         == [
             ValuePathSegment::Field("choice".into()),
             ValuePathSegment::Payload
         ]
-        && o.kind == ValueOriginKind::Supplied));
+        && o.kind == ValueOriginKind::Defaulted));
+    assert!(
+        ir.origins
+            .iter()
+            .any(|o| o.binding.declaration_name() == "explicit"
+                && o.path == [ValuePathSegment::Field("absent".into())]
+                && o.kind == ValueOriginKind::ExplicitNull)
+    );
 }
 
 /// Missing, duplicate and unknown constructor members reject instead of silently dropping data.

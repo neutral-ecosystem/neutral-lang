@@ -22,9 +22,10 @@ formatter, cache, independent reader/probe and tool harnesses use `/3` only;
 
 Current Stage 8 status: the `/3` source-to-artifact pipeline, pure evaluation,
 finite expansion, independent reading, and syntax-cache behavior have production
-coverage. The [single-module authoring round trip](../../docs/authoring-matrix-model.md)
-also passes. Full consumer protocol/graph comparisons, broader authoring and the
-generic Editor probe, and final candidate qualification remain open. The
+coverage. The [current authoring bridge](../../docs/authoring-matrix-model.md)
+projects multi-source edits and matches registered source and mapping vectors.
+Full consumer protocol/graph comparisons, remaining authoring contract work,
+the generic Editor probe, and final candidate qualification remain open. The
 [contract checklist](../specs/contracts/v1-checklist.md) summarizes requirement
 groups, and the [validation ledger](06-VALIDATION-LEDGER.md) records milestones.
 
@@ -810,24 +811,38 @@ Slice 3 — compile-time description composition:
   [production round-trip tests](../../crates/neutral-test-suite/tests/expression_pipeline/source_qualification.rs)
   compare the registered fixture after independent decoding, verify original
   axis positions, reopen canonical source, and reject stale or malformed edits.
-  Broader authoring forms and multi-source projection remain Slice 4 work.
 
 Slice 4 — complete authoring integration:
 
 The [Authoring /2 contract](../specs/contracts/EXPRESSION-PROFILE.md#authoring-2)
 defines the current /3 bridge. The
-[registered authoring dispositions](../../crates/neutral-test-suite/tests/expression_pipeline/fixtures/registered/dispositions.json)
-track nine vectors awaiting production editable-model and projection comparisons.
+[registered authoring tests](../../crates/neutral-test-suite/tests/expression_pipeline/registered/authoring.rs)
+compare three literal models with exact projected source and byte mappings
+and apply four invalid edits through the typed Rust API. Two JSON-specific
+cases remain in the
+[fixture dispositions](../../crates/neutral-test-suite/tests/expression_pipeline/fixtures/registered/dispositions.json).
 
-- [ ] Implement deterministic static catalogue and project overlay.
-- [ ] Implement closed bounded editable model with connections as the sole
-  reuse/reference edge representation.
-- [ ] Implement deterministic multi-source projection and mappings.
-- [ ] Extend catalogue/model/projection for composite vocabulary fields,
-  semantic defaults/restrictions, expressions, template applications, matrices,
-  and consumer connections; authoring cannot invent or weaken semantic rules.
+- [x] Discover the exact current profile, static core constructs and locked
+  vocabulary contracts. Inspect the revision-bound project facts and aliases.
+- [x] Discover typed core, nominal, binding and exported-template ports and
+  closed edit actions. Bound the separate presentation hints and tie their
+  changes to the editor revision.
+- [x] Represent ordinary binding reuse and reference edges only as connections
+  in the bounded typed model. Validate scope, visibility and endpoints.
+- [x] Edit unit, declaration and value comment anchors, plus import and
+  vocabulary directives within the exact captured closure and locks.
+  Comments between syntax tokens attach to the enclosing declaration when
+  there is no adjacent value.
+- [x] Project the complete captured unit set in canonical module order with
+  fresh declaration, value and connection mappings. Compile all units together.
+- [x] Exercise composite fields, defaults, restrictions, expression forms,
+  applications, matrices and output connections against compiler authority.
+  The [multi-source and vocabulary tests](../../crates/neutral-test-suite/tests/expression_pipeline/authoring.rs)
+  independently decode the projected captures and verify that an invalid edit fails.
 - [ ] Cover variants, cross-vocabulary types, selectors, and origin distinctions
-  in generic authoring discovery, editing, projection, and diagnostics.
+  in generic authoring discovery, editing, projection, and diagnostics. Production
+  tests exercise those forms through the Rust bridge. Generic Editor coverage
+  and default attribution through computed values and expansions remain open.
 
 ### `v0.8.3` — public integration gate
 

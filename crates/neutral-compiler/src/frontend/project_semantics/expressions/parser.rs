@@ -282,6 +282,27 @@ pub(super) fn interpolation_end(
     )
 }
 
+/// Returns the next insertion's opening dollar and closing brace, skipping escapes.
+pub(super) fn interpolation_next(
+    source: &str,
+    mut position: usize,
+    state: &mut Budget<'_>,
+) -> Result<Option<(usize, usize)>, E> {
+    let bytes = source.as_bytes();
+    while position + 1 < bytes.len() {
+        state.charge(1)?;
+        match (bytes[position], bytes[position + 1]) {
+            (b'\\', _) => position += 2,
+            (b'$', b'{') => {
+                let end = interpolation_end(source, position + 2, state)?;
+                return Ok(Some((position, end)));
+            }
+            _ => position += 1,
+        }
+    }
+    Ok(None)
+}
+
 /// Decodes an ordinary literal using the shared source-string rules.
 ///
 /// Interpolation removes its own extra escape before calling this helper. The

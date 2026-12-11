@@ -76,7 +76,7 @@ use neutral_semantics::{
     NormalizedBinding, SemanticLimits, derive_expression_resources_with_budget,
     normalize_binding_with_budget, prepare_expression_model,
 };
-/// Bounded source-backed editing of current templates, applications and matrices.
+/// Bounded source-backed discovery and editing of current captured projects.
 pub mod authoring;
 /// Same caller-owned cache generations, with successor-only retained syntax.
 pub(super) mod cache;

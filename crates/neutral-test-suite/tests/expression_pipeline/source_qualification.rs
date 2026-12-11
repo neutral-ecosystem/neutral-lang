@@ -364,12 +364,21 @@ fn integration_authoring_matrix_rejects_bad_edits_and_preserves_base() {
         .unwrap();
     assert_eq!(recovered.captured.sources()[0].bytes(), source.as_bytes());
 
-    let commented =
-        capture(format!("{source}// A comment that this model cannot preserve\n").as_bytes());
-    assert!(matches!(
-        authoring::open(&commented, &cancel),
-        Err(AuthoringError::NotEditable)
-    ));
+    let commented = capture(
+        source
+            .replace("public template", "public /* outside a value */ template")
+            .as_bytes(),
+    );
+    let opened = authoring::open(&commented, &cancel).unwrap();
+    assert_eq!(
+        opened.model().comments[0].anchor,
+        authoring::CommentAnchor::Declaration(opened.model().declarations[0].id)
+    );
+    let projected = opened
+        .project(opened.revision(), opened.model(), &cancel)
+        .unwrap();
+    let reopened = authoring::open(&projected.captured, &cancel).unwrap();
+    assert_eq!(opened.model(), reopened.model());
 }
 
 #[test]

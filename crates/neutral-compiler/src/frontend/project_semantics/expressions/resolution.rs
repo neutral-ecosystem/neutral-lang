@@ -161,105 +161,7 @@ impl<'a> State<'a, '_> {
             // grammar.
             return Err(error(ec::EXP_SYNTAX, Some(root.location)));
         }
-        // The last weakest operator gives left associativity while groups remain opaque.
-        let mut nesting = 0_i64;
-        // Initialize the selected to `None` before inspection begins.
-        let mut selected = None;
-        // Initialize the previous to `None` before inspection begins.
-        let mut previous = None;
-        // Track ungrouped comparisons so chained comparison and equality are rejected.
-        let mut comparison_count = 0;
-        // Track angle brackets inside typed output access separately from ordered comparisons.
-        let mut generic = 0_u64;
-        // Track whether tokens belong to the guard or scrutinee of a primary expression.
-        let mut primary_head = false;
-        // Visit each `(i, t)` from `tokens.iter().enumerate()` in its existing order.
-        for (i, t) in tokens.iter().enumerate() {
-            // Handle the case where `generic` exceeds `0`.
-            if generic > 0 {
-                // Select the rule for the current form of `t.spelling`.
-                match t.spelling {
-                    "<" => generic += 1,
-                    ">" => generic -= 1,
-                    _ => {}
-                }
-                continue;
-            }
-            // Check `t.spelling == "<" && i > 0 && tokens[i - 1].spelling == "output"` before
-            // entering this path.
-            if t.spelling == "<" && i > 0 && tokens[i - 1].spelling == "output" {
-                // Set `generic` from `1`.
-                generic = 1;
-                continue;
-            }
-            // Check `nesting == 0 && matches!(t.spelling, "if" | "match")` before entering this
-            // path.
-            if nesting == 0 && matches!(t.spelling, "if" | "match") {
-                // Set `primary_head` from `true`.
-                primary_head = true;
-            }
-            // Select the rule for the current form of `t.spelling`.
-            match t.spelling {
-                "{" if nesting == 0 => {
-                    // Set `primary_head` from `false`.
-                    primary_head = false;
-                    // Enter one additional level of nesting.
-                    nesting += 1;
-                }
-                "(" | "[" | "{" => nesting += 1,
-                ")" | "]" | "}" => nesting -= 1,
-                _ => {}
-            }
-            // Reject the input when `nesting` is below `0`.
-            if nesting < 0 {
-                // Return the corresponding diagnostic because the source does not match the
-                // expression grammar.
-                return Err(error(ec::EXP_SYNTAX, Some(root.location)));
-            }
-            // Guard/scrutinee operators belong to their primary, not its surrounding expression.
-            if nesting != 0 || primary_head {
-                continue;
-            }
-            // Unpack the input into `Some((precedence, operator))` before processing its
-            // components.
-            let Some((precedence, operator)) = binary(t.spelling) else {
-                // Set `previous` from `Some(t.spelling)`.
-                previous = Some(t.spelling);
-                continue;
-            };
-            // Check `i == 0 || previous.is_none_or(expects_operand_after)` before entering this
-            // path.
-            if i == 0 || previous.is_none_or(expects_operand_after) {
-                previous = Some(t.spelling);
-                continue;
-            }
-            // Check `precedence.is_comparison()` before entering this path.
-            if precedence.is_comparison() {
-                // Accumulate the current change in the comparison count.
-                comparison_count += 1;
-            }
-            // Handle the case where `selected.is_none_or(|(_, p, _)| precedence` is at most `p)`.
-            if selected.is_none_or(|(_, p, _)| precedence <= p) {
-                // Set `selected` from `Some((i, precedence, operator))`.
-                selected = Some((i, precedence, operator));
-            }
-            // Set `previous` from `Some(t.spelling)`.
-            previous = Some(t.spelling);
-        }
-        // Reject this case because the source does not match the expression grammar.
-        if nesting != 0 || generic != 0 {
-            // Return the corresponding diagnostic because the source does not match the expression
-            // grammar.
-            return Err(error(ec::EXP_SYNTAX, Some(root.location)));
-        }
-        // Check for the `Some((i, precedence, operator))` form before entering this branch.
-        if let Some((i, precedence, operator)) = selected {
-            // Reject this case because the source does not match the expression grammar.
-            if precedence.is_comparison() && comparison_count > 1 {
-                // Return the corresponding diagnostic because the source does not match the
-                // expression grammar.
-                return Err(error(ec::EXP_SYNTAX, Some(root.location)));
-            }
+        if let Some((i, operator)) = source_binary(tokens, Some(root.location))? {
             // Derive `operand_context` based on the variant of `operator`.
             let operand_context = match operator {
                 Op::Add | Op::Subtract | Op::Multiply | Op::Divide => Some(&T::Num),
@@ -1087,102 +989,7 @@ impl<'a> State<'a, '_> {
             // resolved type.
             return Err(error(ec::EXP_TYPE, Some(root.location)));
         }
-        // Initialize `selector` as an empty collection.
-        let mut selector = Vec::new();
-        // Start scanning at the first byte or token in the supplied range.
-        let mut i = 0;
-        // Derive `segments` by calling `parser::group` before passing the result onward.
-        let segments = parser::group(args[2], &mut i, "[", "]")?;
-        // Reject the input when `i` differs from `args[2].len()`.
-        if i != args[2].len() {
-            // Return the corresponding diagnostic because the source does not match the expression
-            // grammar.
-            return Err(error(ec::EXP_SYNTAX, Some(root.location)));
-        }
-        // Visit each `segment` from `parser::split(segments)?` in its existing order.
-        for segment in parser::split(segments)? {
-            // Start scanning at the first byte or token in the supplied range.
-            let mut i = 0;
-            // Derive `fields` by calling `parser::group` before passing the result onward.
-            let fields = parser::group(segment, &mut i, "{", "}")?;
-            // Reject the input when `i` differs from `segment.len()`.
-            if i != segment.len() {
-                // Return the corresponding diagnostic because the source does not match the
-                // expression grammar.
-                return Err(error(ec::EXP_SYNTAX, Some(root.location)));
-            }
-            // Derive `fields` by calling `parser::split` before passing the result onward.
-            let fields = parser::split(fields)?;
-            // Reject the input when `fields.len()` differs from `2`.
-            if fields.len() != 2 {
-                // Return the corresponding diagnostic because the source does not match the
-                // expression grammar.
-                return Err(error(ec::EXP_SYNTAX, Some(root.location)));
-            }
-            // Initialize the kind to `None` before inspection begins.
-            let mut kind = None;
-            // Initialize the name to `None` before inspection begins.
-            let mut name = None;
-            // Initialize the current position in the input or table to `None` before inspection
-            // begins.
-            let mut index = None;
-            // Visit each `field` from `fields` in its existing order.
-            for field in fields {
-                // Reject this case because the source does not match the expression grammar.
-                if field.len() != 3 || field[1].spelling != ":" {
-                    // Return the corresponding diagnostic because the source does not match the
-                    // expression grammar.
-                    return Err(error(ec::EXP_SYNTAX, Some(root.location)));
-                }
-                // Select the rule for the current form of `field[0].spelling`.
-                match field[0].spelling {
-                    "kind" if kind.is_none() => {
-                        // Set `kind` from `Some(parser::string(field[2].spelling, &mut
-                        // self.budget)?)`.
-                        kind = Some(parser::string(field[2].spelling, &mut self.budget)?);
-                    }
-                    "name" if name.is_none() => {
-                        // Set `name` from `Some(parser::string(field[2].spelling, &mut
-                        // self.budget)?)`.
-                        name = Some(parser::string(field[2].spelling, &mut self.budget)?);
-                    }
-                    "index" if index.is_none() => {
-                        // Set `index` from `Some(`.
-                        index = Some(
-                            field[2]
-                                .spelling
-                                .parse::<u32>()
-                                .map_err(|_| error(ec::EXP_RESTRICTION, Some(root.location)))?,
-                        );
-                    }
-                    _ => {
-                        // Return the corresponding diagnostic because the source does not match the
-                        // expression grammar.
-                        return Err(error(ec::EXP_SYNTAX, Some(root.location)));
-                    }
-                }
-            }
-            // Derive `segment` based on the variant of `(kind.as_deref(), name, index)`.
-            let segment = match (kind.as_deref(), name, index) {
-                (Some("field"), Some(name), None) => SelectorSegment::Field(name),
-                (Some("alternative"), Some(name), None) => SelectorSegment::Alternative(name),
-                (Some("index"), None, Some(index)) => SelectorSegment::Index(index),
-                _ => {
-                    return Err(error(ec::EXP_RESTRICTION, Some(root.location)));
-                }
-            };
-            // Reject the input when `selector.len()` is at least
-            // `expression_profile::MAX_SELECTOR_SEGMENTS`.
-            if selector.len() >= expression_profile::MAX_SELECTOR_SEGMENTS {
-                // Return the corresponding diagnostic because an expression resource allowance has
-                // been exhausted.
-                return Err(error(ec::EXP_LIMIT, Some(root.location)));
-            }
-            // Reserve space for the next entries before extending the collection.
-            grow(&mut selector, 1)?;
-            // Append `segment` to `selector` in the current order.
-            selector.push(segment);
-        }
+        let selector = source_selector(args[2], &mut self.budget, Some(root.location))?;
         Self::checked(
             Expression {
                 ty,
@@ -1205,93 +1012,42 @@ impl<'a> State<'a, '_> {
         frames: &mut Vec<Frame<'a>>,
         depth: u64,
     ) -> Result<Expression, E> {
-        // Reject the input when `tokens.len()` differs from `1`.
-        if tokens.len() != 1 {
-            // Return the corresponding diagnostic because the source does not match the expression
-            // grammar.
+        let [token] = tokens else {
             return Err(error(ec::EXP_SYNTAX, Some(root.location)));
-        }
-        // Compute the raw from `tokens[0].spelling`.
-        let raw = tokens[0].spelling;
-        // Compute the byte buffer for this step from `raw.as_bytes()`.
-        let bytes = raw.as_bytes();
-        // Initialize `items` as an empty collection.
+        };
+        let raw = token.spelling;
+        let offset = usize::try_from(token.span.start())
+            .map_err(|_| error(ec::EXP_LIMIT, Some(root.location)))?;
         let mut items = Vec::new();
-        // Use `2` as the index.
-        let mut i = 2;
-        // Use `i` as the start.
-        let mut start = i;
-        // Continue the traversal while `i + 1` is below `bytes.len()`.
-        while i + 1 < bytes.len() {
-            // Debit traversal work and observe cancellation before continuing.
-            self.budget.charge(1)?;
-            // Handle the case where `bytes[i]` equals `b'\\'`.
-            if bytes[i] == b'\\' {
-                // Advance `i` past the consumed input.
-                i += 2;
-                continue;
-            }
-            // Check `bytes[i] == b'$' && bytes.get(i + 1) == Some(&b'{')` before entering this
-            // path.
-            if bytes[i] == b'$' && bytes.get(i + 1) == Some(&b'{') {
-                // Handle the case where `i` exceeds `start`.
-                if i > start {
-                    // Reserve space for the next entries before extending the collection.
-                    grow(&mut items, 1)?;
-                    // Append the constructed entry to `items`.
-                    items.push(Expression {
-                        ty: T::String,
-                        node: N::Value(V::String(interpolation_text(
-                            &raw[start..i],
-                            &mut self.budget,
-                        )?)),
-                    });
-                }
-                // Derive `end` by calling `parser::interpolation_end` before passing the result
-                // onward.
-                let end = parser::interpolation_end(raw, i + 2, &mut self.budget)?;
-                // Unpack the input into `Ok(offset)` before processing its components.
-                let Ok(offset) = usize::try_from(tokens[0].span.start()) else {
-                    // Return the corresponding diagnostic because an expression resource allowance
-                    // has been exhausted.
-                    return Err(error(ec::EXP_LIMIT, Some(root.location)));
-                };
-                // Unpack the input into `Some(offset)` before processing its components.
-                let Some(offset) = offset.checked_add(i + 2) else {
-                    // Return the corresponding diagnostic because an expression resource allowance
-                    // has been exhausted.
-                    return Err(error(ec::EXP_LIMIT, Some(root.location)));
-                };
-                // Derive `inner` by calling `parser::lex` before passing the result onward.
-                let mut inner = parser::lex(&bytes[i + 2..end], offset, &mut self.budget)?;
-                // An interpolation contains one expression, so its physical line endings are layout.
-                inner.retain(|token| !token.spelling.starts_with(['\n', '\r']));
-                // Unpack the input into `expression` before processing its components.
-                let expression =
-                    // Resolve this expression under the current lexical frame and expected type.
-                    self.expression(root, &inner, Some(&T::String), frames, depth + 1)?;
-                // Reserve space for the next entries before extending the collection.
+        let mut start = 2;
+        while let Some((open, close)) = parser::interpolation_next(raw, start, &mut self.budget)? {
+            if open > start {
                 grow(&mut items, 1)?;
-                // Append `expression` to `items` in the current order.
-                items.push(expression);
-                // Set `i` from `end + 1`.
-                i = end + 1;
-                // Set `start` from `i`.
-                start = i;
-            } else {
-                // Advance `i` past the consumed input.
-                i += 1;
+                items.push(Expression {
+                    ty: T::String,
+                    node: N::Value(V::String(interpolation_text(
+                        &raw[start..open],
+                        &mut self.budget,
+                    )?)),
+                });
             }
-        }
-        // Check `start < bytes.len() - 1 || items.is_empty()` before entering this path.
-        if start < bytes.len() - 1 || items.is_empty() {
-            // Reserve space for the next entries before extending the collection.
+            let offset = offset
+                .checked_add(open + 2)
+                .ok_or_else(|| error(ec::EXP_LIMIT, Some(root.location)))?;
+            let mut inner =
+                parser::lex(&raw.as_bytes()[open + 2..close], offset, &mut self.budget)?;
+            inner.retain(|token| !token.spelling.starts_with(['\n', '\r']));
+            let expression = self.expression(root, &inner, Some(&T::String), frames, depth + 1)?;
             grow(&mut items, 1)?;
-            // Append the constructed entry to `items`.
+            items.push(expression);
+            start = close + 1;
+        }
+        if start < raw.len() - 1 || items.is_empty() {
+            grow(&mut items, 1)?;
             items.push(Expression {
                 ty: T::String,
                 node: N::Value(V::String(interpolation_text(
-                    &raw[start..bytes.len() - 1],
+                    &raw[start..raw.len() - 1],
                     &mut self.budget,
                 )?)),
             });
@@ -1339,6 +1095,216 @@ impl Precedence {
     const fn is_comparison(self) -> bool {
         matches!(self, Self::Equality | Self::Relational)
     }
+}
+
+/// Selects the outer binary operation with the same grouping and lexer rules in both frontends.
+pub(super) fn source_binary(
+    tokens: &[Lex<'_>],
+    location: Option<neutral_core::SourceLocation>,
+) -> Result<Option<(usize, Op)>, E> {
+    // The last weakest operator gives left associativity while groups remain opaque.
+    let mut nesting = 0_i64;
+    // Initialize the selected to `None` before inspection begins.
+    let mut selected = None;
+    // Initialize the previous to `None` before inspection begins.
+    let mut previous = None;
+    // Track ungrouped comparisons so chained comparison and equality are rejected.
+    let mut comparison_count = 0;
+    // Track angle brackets inside typed output access separately from ordered comparisons.
+    let mut generic = 0_u64;
+    // Track whether tokens belong to the guard or scrutinee of a primary expression.
+    let mut primary_head = false;
+    // Visit each `(i, t)` from `tokens.iter().enumerate()` in its existing order.
+    for (i, t) in tokens.iter().enumerate() {
+        // Handle the case where `generic` exceeds `0`.
+        if generic > 0 {
+            // Select the rule for the current form of `t.spelling`.
+            match t.spelling {
+                "<" => generic += 1,
+                ">" => generic -= 1,
+                _ => {}
+            }
+            continue;
+        }
+        // Check `t.spelling == "<" && i > 0 && tokens[i - 1].spelling == "output"` before
+        // entering this path.
+        if t.spelling == "<" && i > 0 && tokens[i - 1].spelling == "output" {
+            // Set `generic` from `1`.
+            generic = 1;
+            continue;
+        }
+        // Check `nesting == 0 && matches!(t.spelling, "if" | "match")` before entering this
+        // path.
+        if nesting == 0 && matches!(t.spelling, "if" | "match") {
+            // Set `primary_head` from `true`.
+            primary_head = true;
+        }
+        // Select the rule for the current form of `t.spelling`.
+        match t.spelling {
+            "{" if nesting == 0 => {
+                // Set `primary_head` from `false`.
+                primary_head = false;
+                // Enter one additional level of nesting.
+                nesting += 1;
+            }
+            "(" | "[" | "{" => nesting += 1,
+            ")" | "]" | "}" => nesting -= 1,
+            _ => {}
+        }
+        // Reject the input when `nesting` is below `0`.
+        if nesting < 0 {
+            // Return the corresponding diagnostic because the source does not match the
+            // expression grammar.
+            return Err(error(ec::EXP_SYNTAX, location));
+        }
+        // Guard/scrutinee operators belong to their primary, not its surrounding expression.
+        if nesting != 0 || primary_head {
+            continue;
+        }
+        // Unpack the input into `Some((precedence, operator))` before processing its
+        // components.
+        let Some((precedence, operator)) = binary(t.spelling) else {
+            // Set `previous` from `Some(t.spelling)`.
+            previous = Some(t.spelling);
+            continue;
+        };
+        // Check `i == 0 || previous.is_none_or(expects_operand_after)` before entering this
+        // path.
+        if i == 0 || previous.is_none_or(expects_operand_after) {
+            previous = Some(t.spelling);
+            continue;
+        }
+        // Check `precedence.is_comparison()` before entering this path.
+        if precedence.is_comparison() {
+            // Accumulate the current change in the comparison count.
+            comparison_count += 1;
+        }
+        // Handle the case where `selected.is_none_or(|(_, p, _)| precedence` is at most `p)`.
+        if selected.is_none_or(|(_, p, _)| precedence <= p) {
+            // Set `selected` from `Some((i, precedence, operator))`.
+            selected = Some((i, precedence, operator));
+        }
+        // Set `previous` from `Some(t.spelling)`.
+        previous = Some(t.spelling);
+    }
+    // Reject this case because the source does not match the expression grammar.
+    if nesting != 0 || generic != 0 {
+        // Return the corresponding diagnostic because the source does not match the expression
+        // grammar.
+        return Err(error(ec::EXP_SYNTAX, location));
+    }
+    if let Some((index, precedence, operator)) = selected {
+        if precedence.is_comparison() && comparison_count > 1 {
+            return Err(error(ec::EXP_SYNTAX, location));
+        }
+        return Ok(Some((index, operator)));
+    }
+    Ok(None)
+}
+
+/// Parses the closed output selector syntax without resolving owner or result types.
+pub(super) fn source_selector(
+    tokens: &[Lex<'_>],
+    budget: &mut Budget<'_>,
+    location: Option<neutral_core::SourceLocation>,
+) -> Result<Vec<SelectorSegment>, E> {
+    // Initialize `selector` as an empty collection.
+    let mut selector = Vec::new();
+    // Start scanning at the first byte or token in the supplied range.
+    let mut i = 0;
+    // Derive `segments` by calling `parser::group` before passing the result onward.
+    let segments = parser::group(tokens, &mut i, "[", "]")?;
+    // Reject the input when `i` differs from `tokens.len()`.
+    if i != tokens.len() {
+        // Return the corresponding diagnostic because the source does not match the expression
+        // grammar.
+        return Err(error(ec::EXP_SYNTAX, location));
+    }
+    // Visit each `segment` from `parser::split(segments)?` in its existing order.
+    for segment in parser::split(segments)? {
+        // Start scanning at the first byte or token in the supplied range.
+        let mut i = 0;
+        // Derive `fields` by calling `parser::group` before passing the result onward.
+        let fields = parser::group(segment, &mut i, "{", "}")?;
+        // Reject the input when `i` differs from `segment.len()`.
+        if i != segment.len() {
+            // Return the corresponding diagnostic because the source does not match the
+            // expression grammar.
+            return Err(error(ec::EXP_SYNTAX, location));
+        }
+        // Derive `fields` by calling `parser::split` before passing the result onward.
+        let fields = parser::split(fields)?;
+        // Reject the input when `fields.len()` differs from `2`.
+        if fields.len() != 2 {
+            // Return the corresponding diagnostic because the source does not match the
+            // expression grammar.
+            return Err(error(ec::EXP_SYNTAX, location));
+        }
+        // Initialize the kind to `None` before inspection begins.
+        let mut kind = None;
+        // Initialize the name to `None` before inspection begins.
+        let mut name = None;
+        // Initialize the current position in the input or table to `None` before inspection
+        // begins.
+        let mut index = None;
+        // Visit each `field` from `fields` in its existing order.
+        for field in fields {
+            // Reject this case because the source does not match the expression grammar.
+            if field.len() != 3 || field[1].spelling != ":" {
+                // Return the corresponding diagnostic because the source does not match the
+                // expression grammar.
+                return Err(error(ec::EXP_SYNTAX, location));
+            }
+            // Select the rule for the current form of `field[0].spelling`.
+            match field[0].spelling {
+                "kind" if kind.is_none() => {
+                    // Set `kind` from `Some(parser::string(field[2].spelling, &mut
+                    // self.budget)?)`.
+                    kind = Some(parser::string(field[2].spelling, budget)?);
+                }
+                "name" if name.is_none() => {
+                    // Set `name` from `Some(parser::string(field[2].spelling, &mut
+                    // self.budget)?)`.
+                    name = Some(parser::string(field[2].spelling, budget)?);
+                }
+                "index" if index.is_none() => {
+                    // Set `index` from `Some(`.
+                    index = Some(
+                        field[2]
+                            .spelling
+                            .parse::<u32>()
+                            .map_err(|_| error(ec::EXP_RESTRICTION, location))?,
+                    );
+                }
+                _ => {
+                    // Return the corresponding diagnostic because the source does not match the
+                    // expression grammar.
+                    return Err(error(ec::EXP_SYNTAX, location));
+                }
+            }
+        }
+        // Derive `segment` based on the variant of `(kind.as_deref(), name, index)`.
+        let segment = match (kind.as_deref(), name, index) {
+            (Some("field"), Some(name), None) => SelectorSegment::Field(name),
+            (Some("alternative"), Some(name), None) => SelectorSegment::Alternative(name),
+            (Some("index"), None, Some(index)) => SelectorSegment::Index(index),
+            _ => {
+                return Err(error(ec::EXP_RESTRICTION, location));
+            }
+        };
+        // Reject the input when `selector.len()` is at least
+        // `expression_profile::MAX_SELECTOR_SEGMENTS`.
+        if selector.len() >= expression_profile::MAX_SELECTOR_SEGMENTS {
+            // Return the corresponding diagnostic because an expression resource allowance has
+            // been exhausted.
+            return Err(error(ec::EXP_LIMIT, location));
+        }
+        // Reserve space for the next entries before extending the collection.
+        grow(&mut selector, 1)?;
+        // Append `segment` to `selector` in the current order.
+        selector.push(segment);
+    }
+    Ok(selector)
 }
 
 /// Frozen precedence and closed operator tags; no host operation dispatch is possible.
@@ -1414,7 +1380,7 @@ fn lift(expression: &mut Expression, amount: u64, cutoff: u64) -> Result<(), E> 
     Ok(())
 }
 /// Finds the first guard/scrutinee body brace outside primary groups.
-fn first_group(tokens: &[Lex<'_>], start: usize) -> Result<usize, E> {
+pub(super) fn first_group(tokens: &[Lex<'_>], start: usize) -> Result<usize, E> {
     // Initialize the nesting to `0` before inspection begins.
     let mut nesting = 0;
     // Visit each `(i, t)` from `tokens.iter().enumerate().skip(start)` in its existing order.
@@ -1431,7 +1397,7 @@ fn first_group(tokens: &[Lex<'_>], start: usize) -> Result<usize, E> {
     Err(error(ec::EXP_SYNTAX, None))
 }
 /// Preserves ordinary string escapes plus the frozen escaped interpolation opener.
-fn interpolation_text(raw: &str, budget: &mut Budget<'_>) -> Result<String, E> {
+pub(super) fn interpolation_text(raw: &str, budget: &mut Budget<'_>) -> Result<String, E> {
     budget.bytes(raw.len() as u64 + 2)?;
     // Initialize `literal` as an empty collection.
     let mut literal = String::new();
