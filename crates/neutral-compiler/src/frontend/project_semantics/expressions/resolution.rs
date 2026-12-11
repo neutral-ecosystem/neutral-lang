@@ -835,8 +835,8 @@ impl<'a> State<'a, '_> {
                 grow(&mut values, fields.len())?;
                 // Visit each `field` from `fields` in its existing order.
                 for field in fields {
-                    let value = if let Some((_, tokens)) =
-                        supplied.iter().find(|(n, _)| *n == field.name)
+                    let mut name = field.name;
+                    let value = if let Some((_, tokens)) = supplied.iter().find(|(n, _)| *n == name)
                     {
                         // Resolve this expression under the current lexical frame and expected
                         // type.
@@ -851,6 +851,7 @@ impl<'a> State<'a, '_> {
                             }
                             FieldPresence::Optional => None,
                             FieldPresence::Defaulted => {
+                                super::defaults::mark(&mut name, &mut self.budget)?;
                                 // Unpack the input into `Some(default)` before processing its
                                 // components.
                                 let Some(default) = field.default.as_ref() else {
@@ -866,7 +867,7 @@ impl<'a> State<'a, '_> {
                         }
                     };
                     // Append the constructed entry to `values`.
-                    values.push((field.name, value));
+                    values.push((name, value));
                 }
                 N::Record(values)
             }

@@ -578,6 +578,36 @@ fn expansion_lineage_checks_retained_template_parameters_and_axis_controls() {
     }
 }
 
+/// Nested calls must be reachable from the original application, including across cycles.
+#[test]
+fn nested_expansion_lineage_requires_a_path_from_the_owner() {
+    let mut ir = expanded();
+    let owner = symbol("m", "result");
+    ir.expansion_attributions.insert(
+        0,
+        ExpansionAttribution {
+            owner: owner.clone(),
+            application: loc("m", 30, 40),
+            definition: loc("m", 100, 110),
+            arguments: vec![loc("m", 31, 32)],
+            original_axis_indices: vec![],
+        },
+    );
+    assert_eq!(check(ir), Ok(()));
+
+    let mut ir = expanded();
+    for (application, definition) in [(105, 120), (125, 100)] {
+        ir.expansion_attributions.push(ExpansionAttribution {
+            owner: owner.clone(),
+            application: loc("m", application, application + 1),
+            definition: loc("m", definition, definition + 10),
+            arguments: vec![],
+            original_axis_indices: vec![],
+        });
+    }
+    assert_eq!(check(ir), Err(E::Companion));
+}
+
 /// Catches interpreting a guarded external leaf as a structural Value edge or ignoring imports.
 #[test]
 fn cross_unit_input_leaves_need_imports_without_becoming_structural_reuse() {

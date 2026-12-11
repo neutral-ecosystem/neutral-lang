@@ -839,14 +839,22 @@ cases remain in the
   applications, matrices and output connections against compiler authority.
   The [multi-source and vocabulary tests](../../crates/neutral-test-suite/tests/expression_pipeline/authoring.rs)
   independently decode the projected captures and verify that an invalid edit fails.
-- [ ] Cover variants, cross-vocabulary types, selectors, and origin distinctions
-  in generic authoring discovery, editing, projection, and diagnostics. Production
-  tests exercise those forms through the Rust bridge. Generic Editor coverage
-  and default attribution through computed values and expansions remain open.
+- [x] Cover variants, cross-vocabulary types, selectors, and origin distinctions
+  through the public Rust authoring API. The
+  [headless Editor probe](../../crates/neutral-test-suite/tests/expression_pipeline/editor.rs)
+  edits a discovered selector, checks compiler diagnostics, reopens saved source,
+  and independently decodes default and explicit-null origins.
+- [x] Preserve default origins in normalized results through computed guards,
+  value reuse, and nested template results. The headless Editor probe also
+  checks match payloads, list concatenation, and independent decoding.
+- [x] Preserve origins when a matrix substitutes a composite value materialized
+  from an axis list. The headless Editor probe independently decodes equal
+  filtered axis items with distinct default and explicit-null origins.
 
 ### `v0.8.3` — public integration gate
 
-- [ ] Implement generic Editor probe from discovery only.
+- [ ] Complete the general Editor probe from discovery only. The headless
+  integration probe covers the Slice 4 authoring path.
 - [ ] Verify create, import, edit, project, compile, save, reopen, and no-op
   round trip without private parser/AST access.
 - [ ] Verify compiler authority on authoring-preflight disagreement.

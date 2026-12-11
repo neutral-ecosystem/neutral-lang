@@ -12,9 +12,10 @@ mod model;
 mod validation;
 mod values;
 pub use evaluation::{
-    Binding, BindingKey, BindingState, EvaluationError, EvaluationRequest, EvaluationResult,
-    NormalizedBinding, OutputAssociation, evaluate, evaluate_checked, normalize_binding,
-    normalize_binding_with_budget, validate_evaluation_bindings,
+    Binding, BindingKey, BindingState, DefaultEvidence, DefaultLookup, DefaultPaths,
+    EvaluationError, EvaluationRequest, EvaluationResult, NormalizedBinding, OutputAssociation,
+    evaluate, evaluate_checked, normalize_binding, normalize_binding_with_budget,
+    normalize_binding_with_defaults, validate_evaluation_bindings,
 };
 pub use model::*;
 pub use validation::{

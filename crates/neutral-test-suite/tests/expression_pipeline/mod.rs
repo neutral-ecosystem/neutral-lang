@@ -33,6 +33,7 @@ mod authoring;
 mod bounds;
 mod cache;
 mod consumer;
+mod editor;
 mod identity_vectors;
 mod inspection;
 mod projection;

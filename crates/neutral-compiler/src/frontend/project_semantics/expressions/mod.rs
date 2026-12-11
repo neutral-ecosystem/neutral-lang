@@ -80,6 +80,8 @@ use neutral_semantics::{
 pub mod authoring;
 /// Same caller-owned cache generations, with successor-only retained syntax.
 pub(super) mod cache;
+/// Compiler-only constructor default markers.
+mod defaults;
 /// Definition-scoped templates and finite matrices.
 mod expansion;
 // Connect the formatter module to this compiler stage.
@@ -419,6 +421,8 @@ struct State<'a, 'c> {
     matrices: Vec<MatrixSyntax<'a>>,
     /// Request-only complete raw binding bodies.
     bodies: BTreeMap<ModuleSymbolIdentity, ExpressionBody>,
+    /// Audited default introductions in each normalized result.
+    default_paths: BTreeMap<ModuleSymbolIdentity, neutral_semantics::DefaultPaths>,
     /// Ordinary reuse cycle detection stack.
     active: BTreeSet<ModuleSymbolIdentity>,
     /// All-branch template application cycle detection stack.
@@ -527,7 +531,8 @@ fn compile_with_parser<'a>(
         state.ensure_binding(owner)?;
     }
     // Assemble full producer sections for independent shared semantic preparation.
-    let ir = state.assemble(false, None)?;
+    let mut ir = state.assemble(false, None)?;
+    let default_nodes = defaults::strip(&mut ir, &mut state.budget)?;
     // Shared all-branch validation precedes selected static normalization, including unused arguments.
     let model = state.prepare_model(ir)?;
     // Validate deferred static arguments after all their referenced bindings have been typed.
@@ -553,7 +558,16 @@ fn compile_with_parser<'a>(
         // `state.resolver.roots.get(&owner).map(|r| r.location)`.
         let location = state.resolver.roots.get(&owner).map(|r| r.location);
         // Derive `body` based on the variant of `state.normalize(&model, &owner, location)?`.
-        let body = match state.normalize(&model, &owner, location)? {
+        let (result, mut paths) = state.normalize(&model, &owner, location, &default_nodes)?;
+        if !paths.is_empty() {
+            paths.retain(|path| !path.is_empty());
+            alloc(
+                state
+                    .default_paths
+                    .insert(state.budget.copy_symbol(&owner)?, paths),
+            )?;
+        }
+        let body = match result {
             // Retain a closed value when evaluation can complete at compile time.
             NormalizedBinding::Value(v) => ExpressionBody::Value(v),
             // Keep the typed deferred body when runtime inputs or outputs are still required.
@@ -566,6 +580,7 @@ fn compile_with_parser<'a>(
     // Reassemble from normalized bodies before deriving authoritative producer facts and
     // identities.
     let mut ir = state.assemble(false, None)?;
+    defaults::strip(&mut ir, &mut state.budget)?;
     // Snapshot the work and storage allowances still available to the next operation.
     let mut remaining = state.budget.remaining();
     // Keep the starting allowance so this operation can debit the amount it consumes.
@@ -637,6 +652,7 @@ fn initial_state<'a>(
         typed_templates: BTreeMap::new(),
         matrices: Vec::new(),
         bodies: BTreeMap::new(),
+        default_paths: BTreeMap::new(),
         active: BTreeSet::new(),
         active_templates: BTreeSet::new(),
         expansions: Vec::new(),

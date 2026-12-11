@@ -21,10 +21,15 @@ mod bindings;
 mod folding;
 mod keys;
 mod normalization;
+mod origins;
 mod selectors;
 mod walk;
 pub use bindings::{Binding, BindingKey, BindingState, OutputAssociation};
-pub use normalization::{NormalizedBinding, normalize_binding, normalize_binding_with_budget};
+pub use normalization::{
+    NormalizedBinding, normalize_binding, normalize_binding_with_budget,
+    normalize_binding_with_defaults,
+};
+pub use origins::{DefaultEvidence, DefaultLookup, DefaultPaths};
 
 /// Stable safe evaluator failures without raw values, private names or host details.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

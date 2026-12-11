@@ -3,7 +3,9 @@
 //! Checked original-byte evidence and resource companions; no acquisition or invented coordinates.
 
 use super::ExpressionReadError as E;
-use neutral_core::{CancellationToken, SourceLocation};
+use neutral_core::{
+    CancellationToken, SourceLocation, allocation::RetainCapacity, ordered::OrderedSet,
+};
 use neutral_ir::{
     ModuleSymbolIdentity,
     composition::{BindingValue as V, project::CompositionSignature as S},
@@ -400,7 +402,15 @@ fn expansion_attributions(
         location(ir, attribution.application, budget)?;
         location(ir, attribution.definition, budget)?;
         let application_map = mapping(ir, &attribution.owner, budget)?;
-        if !contains(application_map.location, attribution.application) {
+        if !contains(application_map.location, attribution.application)
+            && !nested_application(
+                ir,
+                &attribution.owner,
+                application_map.location,
+                attribution.application,
+                budget,
+            )?
+        {
             return Err(E::Companion);
         }
         for template in &ir.public_templates {
@@ -431,4 +441,39 @@ fn expansion_attributions(
         }
     }
     Ok(())
+}
+
+/// Proves nested application evidence is reachable from the original owner through
+/// enclosing template definitions. Disconnected cycles grant no source authority.
+fn nested_application(
+    ir: &ExpressionProjectIr,
+    owner: &ModuleSymbolIdentity,
+    root: SourceLocation,
+    occurrence: SourceLocation,
+    budget: &mut Budget<'_>,
+) -> Result<bool, E> {
+    let entries = &ir.expansion_attributions;
+    budget.step(2 * (u64::from(entries.len().bit_width()) + 1))?;
+    let start = entries.partition_point(|entry| entry.owner < *owner);
+    let end = entries.partition_point(|entry| entry.owner <= *owner);
+    let mut pending = Vec::new();
+    pending.try_retain(1).map_err(|_| E::Limit)?;
+    pending.push(root);
+    let mut visited = OrderedSet::new();
+    while let Some(container) = pending.pop() {
+        budget.step((end - start) as u64 + 1)?;
+        for entry in &entries[start..end] {
+            if contains(container, entry.application) {
+                if contains(entry.definition, occurrence) {
+                    return Ok(true);
+                }
+                budget.step(visited.len() as u64 + 1)?;
+                if visited.insert(entry.definition).map_err(|_| E::Limit)? {
+                    pending.try_retain(1).map_err(|_| E::Limit)?;
+                    pending.push(entry.definition);
+                }
+            }
+        }
+    }
+    Ok(false)
 }

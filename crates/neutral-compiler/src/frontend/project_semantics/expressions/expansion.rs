@@ -28,6 +28,45 @@ use super::{
 // Bring the `crate::frontend::expression_codes as ec` definitions into this module’s scope.
 use crate::frontend::expression_codes as ec;
 
+/// Static axis items and their default introductions in original element order.
+struct Axis<'a> {
+    /// Source binder name.
+    name: &'a str,
+    /// Exact element type.
+    ty: T,
+    /// Clean materialized values used for tuple comparisons.
+    values: Vec<V>,
+    /// Canonical paths relative to the complete axis list.
+    defaults: neutral_semantics::DefaultPaths,
+}
+
+impl Axis<'_> {
+    /// Reattaches only the original element's defaults to its substitution copy.
+    fn mark_defaults(
+        &self,
+        index: u64,
+        value: &mut V,
+        budget: &mut super::Budget<'_>,
+    ) -> Result<(), E> {
+        use neutral_ir::composition::ValuePathSegment::Element;
+        if self.defaults.is_empty() {
+            return Ok(());
+        }
+        let element = Element(index);
+        budget.charge(2 * (u64::from(self.defaults.len().bit_width()) + 1))?;
+        let start = self
+            .defaults
+            .partition_point(|path| path.first() < Some(&element));
+        let end = self
+            .defaults
+            .partition_point(|path| path.first() <= Some(&element));
+        for path in &self.defaults[start..end] {
+            super::defaults::mark_value(value, &path[1..], budget)?;
+        }
+        Ok(())
+    }
+}
+
 impl<'a> State<'a, '_> {
     /// Resolves exact definition owners using only the captured module import graph.
     fn template_owner(
@@ -581,7 +620,9 @@ impl<'a> State<'a, '_> {
                 // Copy the complete type and account for its nested structure.
                 let inner = self.budget.copy_type(inner)?;
                 // Unpack the input into `Some(V::List(items))` before processing its components.
-                let Some(V::List(items)) = self.static_value(&matrix.root, &value)? else {
+                let Some((V::List(items), defaults)) =
+                    self.materialize(&matrix.root, &value, true)?
+                else {
                     // Return the corresponding diagnostic because the template argument violates
                     // its type or phase contract.
                     return Err(error(ec::TPL_TYPE, Some(matrix.root.location)));
@@ -593,16 +634,21 @@ impl<'a> State<'a, '_> {
                     // been exhausted.
                     return Err(error(ec::TPL_LIMIT, Some(matrix.root.location)));
                 }
-                self.budget.retain::<(&str, T, Vec<V>)>(1)?;
+                self.budget.retain::<Axis<'_>>(1)?;
                 // Reserve space for the next entries before extending the collection.
                 grow(&mut axes, 1)?;
                 // Append the constructed entry to `axes`.
-                axes.push((*name, inner, items));
+                axes.push(Axis {
+                    name,
+                    ty: inner,
+                    values: items,
+                    defaults,
+                });
             }
             // Convert the product to the representation this operation requires.
-            let mut product = u64::from(!axes.iter().any(|(_, _, values)| values.is_empty()));
+            let mut product = u64::from(!axes.iter().any(|axis| axis.values.is_empty()));
             // An empty axis annihilates the product before multiplication, even after large preceding axes.
-            for (_, _, values) in &axes {
+            for Axis { values, .. } in &axes {
                 // Set `product` from `product`.
                 product = product
                     .checked_mul(values.len() as u64)
@@ -632,7 +678,7 @@ impl<'a> State<'a, '_> {
             // Append the constructed entry to `axis_frames`.
             axis_frames.push(Vec::new());
             // Visit each `(name, ty, _)` from `&axes` in its existing order.
-            for (name, ty, _) in &axes {
+            for Axis { name, ty, .. } in &axes {
                 self.budget.retain::<Local<'_>>(1)?;
                 // Reserve space for the next entries before extending the collection.
                 grow(&mut axis_frames[0], 1)?;
@@ -697,9 +743,12 @@ impl<'a> State<'a, '_> {
                 grow(&mut tuple, axes.len())?;
                 // Visit each `((name, ty, values), index)` from `axes.iter().zip(&indices)` in its
                 // existing order.
-                for ((name, ty, values), index) in axes.iter().zip(&indices) {
+                for (axis, index) in axes.iter().zip(&indices) {
+                    let Axis {
+                        name, ty, values, ..
+                    } = axis;
                     // Copy the retained value after accounting for its descendants.
-                    let value = self.budget.copy_value(
+                    let mut value = self.budget.copy_value(
                         // Select the rule for the current form of `values.get(match
                         // usize::try_from(*index)`.
                         match values.get(match usize::try_from(*index) {
@@ -717,6 +766,7 @@ impl<'a> State<'a, '_> {
                     )?;
                     // Copy the retained value after accounting for its descendants.
                     tuple.push(self.budget.copy_value(&value)?);
+                    axis.mark_defaults(*index, &mut value, &mut self.budget)?;
                     self.budget.retain::<Local<'_>>(1)?;
                     // Reserve space for the next entries before extending the collection.
                     grow(&mut frames[0], 1)?;
@@ -871,8 +921,8 @@ impl<'a> State<'a, '_> {
                 for axis in (0..indices.len()).rev() {
                     // Accumulate the current change in the indices[axis].
                     indices[axis] += 1;
-                    // Handle the case where `indices[axis]` is below `axes[axis].2.len() as u64`.
-                    if indices[axis] < axes[axis].2.len() as u64 {
+                    // Handle the case where `indices[axis]` is below `axes[axis].values.len() as u64`.
+                    if indices[axis] < axes[axis].values.len() as u64 {
                         break;
                     }
                     // Set `indices[axis]` from `0`.
@@ -887,7 +937,7 @@ impl<'a> State<'a, '_> {
     fn exclusions(
         &mut self,
         matrix: &MatrixSyntax<'a>,
-        axes: &[(&'a str, T, Vec<V>)],
+        axes: &[Axis<'a>],
     ) -> Result<Vec<Vec<V>>, E> {
         // Initialize `exclusions` as an empty collection.
         let mut exclusions = Vec::new();
@@ -926,7 +976,10 @@ impl<'a> State<'a, '_> {
             // Reserve space for the next entries before extending the collection.
             grow(&mut tuple, axes.len())?;
             // Visit each `(name, ty, values)` from `axes` in its existing order.
-            for (name, ty, values) in axes {
+            for Axis {
+                name, ty, values, ..
+            } in axes
+            {
                 // Debit traversal work and observe cancellation before continuing.
                 self.budget.charge(fields.len() as u64 + 1)?;
                 // Use `fields` as the members in source order.

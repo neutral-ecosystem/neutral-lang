@@ -90,9 +90,15 @@ canonical descriptor IDs. The in-process API orders and fingerprints typed
 entries for stale edit detection. The entries stay separate from the captured
 sources and compiled contracts.
 
-The generic Editor probe remains open. Direct static constructors retain
-defaulted origins. Recovering those origins through computed values and
-expansion is still open.
+The [headless Editor probe](../crates/neutral-test-suite/tests/expression_pipeline/editor.rs)
+uses public ports and actions to edit a variant output selector, verifies the
+compiler diagnostic for an unknown alternative, and reopens the projected
+source. It independently verifies default and explicit-null origins through
+computed guards, reused values, nested template calls, match payloads, list
+concatenation, and composite matrix axis substitutions. Axis defaults follow
+the original element index, so equal items each keep their own origins. The
+compiler records those origins when normalization produces a complete value.
+The general Editor probe remains open.
 
 The [registered fixture](../crates/neutral-test-suite/tests/expression_pipeline/fixtures/authoring-matrix-draft.json)
 contains a template, a direct application with a multibyte argument, and a

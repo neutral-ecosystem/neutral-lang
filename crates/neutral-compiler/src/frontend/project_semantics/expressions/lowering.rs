@@ -27,10 +27,10 @@
 use super::{
     B, Budget, CompositionOrigin, CompositionResourceFacts, E, Edge, ExpansionAttribution,
     Expression, ExpressionAttribution, ExpressionBody, ExpressionDeclaration, ExpressionProjectIr,
-    ExpressionResourceFacts, Lex, ModuleSymbolIdentity, N, NormalizedBinding, ProjectProvenance,
+    ExpressionResourceFacts, ModuleSymbolIdentity, N, NormalizedBinding, ProjectProvenance,
     ProjectResourceFacts, ProjectSourceMap, PublicTemplate, Root, S, SemanticDigest,
     SourceLocation, State, T, TemplateParameter, TryClone, V, alloc, composition_error, copy_slice,
-    error, evaluation_error, expression_profile, grow, normalize_binding_with_budget, parser,
+    error, evaluation_error, expression_profile, grow, normalize_binding_with_budget,
     prepare_expression_model,
 };
 // Bring the `crate::frontend::expression_codes as ec` definitions into this module’s scope.
@@ -218,26 +218,34 @@ impl State<'_, '_> {
         model: &neutral_semantics::ValidatedExpressionModel,
         owner: &ModuleSymbolIdentity,
         location: Option<SourceLocation>,
-    ) -> Result<NormalizedBinding, E> {
+        marked: &super::defaults::MarkedDefaults,
+    ) -> Result<(NormalizedBinding, neutral_semantics::DefaultPaths), E> {
         // Snapshot the work and storage allowances still available to the next operation.
         let mut remaining = self.budget.remaining();
         // Keep the starting allowance so this operation can debit the amount it consumes.
         let before = remaining;
         // Unpack the input into `result` before processing its components.
-        let result =
+        let result = if marked.is_empty() {
             normalize_binding_with_budget(model, owner, &mut remaining, self.budget.cancel)
-                .map_err(|e| {
-                    // Handle the case where `e` equals `neutral_semantics::EvaluationError::Limit`.
-                    if e == neutral_semantics::EvaluationError::Limit {
-                        // Derive `failure` from `self.budget.resource_error()`.
-                        let mut failure = self.budget.resource_error();
-                        // Set `failure.location` from `location`.
-                        failure.location = location;
-                        failure
-                    } else {
-                        evaluation_error(e, location)
-                    }
-                })?;
+                .map(|value| (value, Vec::new()))
+        } else {
+            neutral_semantics::normalize_binding_with_defaults(
+                model,
+                owner,
+                &mut remaining,
+                self.budget.cancel,
+                &|expression| marked.evidence(expression),
+            )
+        }
+        .map_err(|e| {
+            if e == neutral_semantics::EvaluationError::Limit {
+                let mut failure = self.budget.resource_error();
+                failure.location = location;
+                failure
+            } else {
+                evaluation_error(e, location)
+            }
+        })?;
         // Charge the parent request for the allowance consumed by the nested operation.
         self.budget.debit(before, remaining)?;
         // Return the completed `result` to the caller.
@@ -252,6 +260,18 @@ impl State<'_, '_> {
         owner: &Root,
         expression: &Expression,
     ) -> Result<Option<V>, E> {
+        Ok(self
+            .materialize(owner, expression, false)?
+            .map(|(value, _)| value))
+    }
+
+    /// Materializes a matrix axis together with defaults in its selected elements.
+    pub(super) fn materialize(
+        &mut self,
+        owner: &Root,
+        expression: &Expression,
+        trace: bool,
+    ) -> Result<Option<(V, neutral_semantics::DefaultPaths)>, E> {
         // Debit traversal work and observe cancellation before continuing.
         self.budget.charge(1)?;
         // Initialize `references` as an empty collection.
@@ -269,13 +289,21 @@ impl State<'_, '_> {
         // Copy the typed expression and charge for every retained subtree.
         let expression = self.budget.copy_expression(expression)?;
         // Use the result of `assemble` for `ir` and propagate any error.
-        let ir = self.assemble(true, Some((&owner.owner, &expression)))?;
+        let mut ir = self.assemble(true, Some((&owner.owner, &expression)))?;
+        let marked = super::defaults::strip(&mut ir, &mut self.budget)?;
+        let empty = super::defaults::MarkedDefaults::default();
         // Prepare the complete typed model used by the shared evaluator.
         let model = self.prepare_model(ir)?;
         // Select the rule for the current form of `self.normalize(&model, &owner.owner,
         // Some(owner.location))?`.
-        match self.normalize(&model, &owner.owner, Some(owner.location))? {
-            NormalizedBinding::Value(v) => Ok(Some(v)),
+        let (binding, paths) = self.normalize(
+            &model,
+            &owner.owner,
+            Some(owner.location),
+            if trace { &marked } else { &empty },
+        )?;
+        match binding {
+            NormalizedBinding::Value(value) => Ok(Some((value, paths))),
             NormalizedBinding::Residual(_) => Ok(None),
         }
     }
@@ -574,9 +602,6 @@ impl State<'_, '_> {
                             &mut ir.provenance,
                         )?;
                         self.source_reuse_edges(&d.identity, value, &mut ir.provenance)?;
-                        let tokens = self.bindings.get(&d.identity).and_then(|syntax| {
-                            syntax.axes.is_empty().then_some(syntax.tokens.as_slice())
-                        });
                         materialized_origins(
                             &mut self.budget,
                             &d.identity,
@@ -584,7 +609,10 @@ impl State<'_, '_> {
                             &mut Vec::new(),
                             OriginSource {
                                 location: Some(location),
-                                tokens,
+                                defaults: self
+                                    .default_paths
+                                    .get(&d.identity)
+                                    .map_or(&[], Vec::as_slice),
                             },
                             &mut ir.origins,
                         )?;
@@ -1002,55 +1030,31 @@ fn tree_edges(
     }
     Ok(())
 }
-/// Original construction evidence. An absent location denotes an inherited default.
+/// Evidence retained for a normalized value and its children.
 #[derive(Clone, Copy)]
 struct OriginSource<'a> {
-    /// Validated declaring source occurrence for a supplied value.
+    /// Checked declaration occurrence. An absent location denotes an inherited default.
     location: Option<SourceLocation>,
-    /// Construction syntax when it can be paired directly with the resulting value.
-    tokens: Option<&'a [Lex<'a>]>,
+    /// Canonical paths of fields that introduced a declared default.
+    defaults: &'a [Vec<P>],
 }
 
-impl<'a> OriginSource<'a> {
-    /// Selects child syntax or marks a field proven to come from a contract default.
-    fn child(self, tokens: Option<&'a [Lex<'a>]>, defaulted: bool) -> Self {
-        Self {
-            location: self.location.filter(|_| !defaulted),
-            tokens,
+impl OriginSource<'_> {
+    /// Marks a child introduced by a default or inherits an enclosing default.
+    fn child(self, path: &[P], budget: &mut Budget<'_>) -> Result<Self, E> {
+        if self.location.is_none() || self.defaults.is_empty() {
+            return Ok(self);
         }
-    }
-
-    /// Pairs original direct construction members with their materialized counterparts.
-    fn members(
-        self,
-        open: &str,
-        close: &str,
-        budget: &mut Budget<'_>,
-    ) -> Result<Option<Vec<&'a [Lex<'a>]>>, E> {
-        let Some(mut tokens) = self.tokens else {
-            return Ok(None);
-        };
-        while let Some(first) = tokens.first() {
-            budget.charge(tokens.len() as u64)?;
-            let mut cursor = 0;
-            if first.spelling == "(" {
-                let inner = parser::group(tokens, &mut cursor, "(", ")")?;
-                if cursor != tokens.len() {
-                    break;
-                }
-                tokens = inner;
-            } else if first.spelling == open {
-                let inner = parser::group(tokens, &mut cursor, open, close)?;
-                if cursor == tokens.len() {
-                    budget.retain::<&[Lex<'_>]>(inner.len())?;
-                    return parser::split(inner).map(Some);
-                }
-                break;
-            } else {
-                break;
-            }
-        }
-        Ok(None)
+        let comparisons = u64::from(self.defaults.len().bit_width()) + 1;
+        budget.charge(comparisons.saturating_mul(path.len() as u64 + 1))?;
+        Ok(Self {
+            location: self.location.filter(|_| {
+                self.defaults
+                    .binary_search_by(|item| item.as_slice().cmp(path))
+                    .is_err()
+            }),
+            defaults: self.defaults,
+        })
     }
 }
 
@@ -1085,7 +1089,6 @@ fn materialized_origins(
     // Select the rule for the current form of `value`.
     match value {
         V::List(items) => {
-            let members = source.members("[", "]", budget)?;
             // Visit each `(i, item)` from `items.iter().enumerate()` in its existing order.
             for (i, item) in items.iter().enumerate() {
                 budget.retain::<P>(1)?;
@@ -1093,21 +1096,13 @@ fn materialized_origins(
                 grow(path, 1)?;
                 // Append the constructed entry to `path`.
                 path.push(P::Element(i as u64));
-                let tokens = members.as_ref().and_then(|parts| parts.get(i)).copied();
-                materialized_origins(
-                    budget,
-                    owner,
-                    item,
-                    path,
-                    source.child(tokens, false),
-                    origins,
-                )?;
+                let child = source.child(path, budget)?;
+                materialized_origins(budget, owner, item, path, child, origins)?;
                 // Remove the last entry from `path`.
                 path.pop();
             }
         }
         V::Record(fields) => {
-            let members = source.members("{", "}", budget)?;
             // Visit each `(name, item)` from `fields` in its existing order.
             for (name, item) in fields {
                 budget.retain::<P>(1)?;
@@ -1117,8 +1112,7 @@ fn materialized_origins(
                 path.push(P::Field(budget.copy_text(name)?));
                 // Use the item when `item` supplies it.
                 if let Some(item) = item {
-                    let tokens = origin_member(members.as_deref(), name, budget)?;
-                    let child = source.child(tokens, members.is_some() && tokens.is_none());
+                    let child = source.child(path, budget)?;
                     materialized_origins(budget, owner, item, path, child, origins)?;
                 } else {
                     budget.retain::<CompositionOrigin>(1)?;
@@ -1142,43 +1136,19 @@ fn materialized_origins(
             }
         }
         V::Variant { payload, .. } => {
-            let members = source.members("{", "}", budget)?;
             budget.retain::<P>(1)?;
             // Reserve space for the next entries before extending the collection.
             grow(path, 1)?;
             // Append the constructed entry to `path`.
             path.push(P::Payload);
-            let tokens = origin_member(members.as_deref(), "payload", budget)?;
-            materialized_origins(
-                budget,
-                owner,
-                payload,
-                path,
-                source.child(tokens, false),
-                origins,
-            )?;
+            let child = source.child(path, budget)?;
+            materialized_origins(budget, owner, payload, path, child, origins)?;
             // Remove the last entry from `path`.
             path.pop();
         }
         _ => {}
     }
     Ok(())
-}
-
-/// Locates the expression following an original member name and colon.
-fn origin_member<'a>(
-    members: Option<&[&'a [Lex<'a>]]>,
-    name: &str,
-    budget: &mut Budget<'_>,
-) -> Result<Option<&'a [Lex<'a>]>, E> {
-    let Some(members) = members else {
-        return Ok(None);
-    };
-    budget.charge(members.len() as u64 + name.len() as u64)?;
-    Ok(members
-        .iter()
-        .find(|tokens| tokens.first().is_some_and(|token| token.spelling == name))
-        .and_then(|tokens| tokens.get(2..)))
 }
 
 /// Path copies retain each owned field spelling before allocating a companion.

@@ -2,7 +2,7 @@
 
 //! Producer-only whole-binding folding reuses demand semantics without external bindings.
 
-use super::{EvaluationError, EvaluationRequest, Flow, Mode, prepare};
+use super::{DefaultLookup, DefaultPaths, EvaluationError, EvaluationRequest, Flow, Mode, prepare};
 use crate::ValidatedExpressionModel;
 use neutral_core::CancellationToken;
 use neutral_ir::{
@@ -51,6 +51,34 @@ pub fn normalize_binding_with_budget(
     remaining: &mut ExpressionLimits,
     cancellation: &CancellationToken,
 ) -> Result<NormalizedBinding, EvaluationError> {
+    normalize(model, selected, remaining, cancellation, None).map(|(binding, _)| binding)
+}
+
+/// Folds a producer binding and follows constructor defaults through its selected value.
+///
+/// The caller supplies evidence for the original, validated typed tree. Defaults
+/// never affect evaluation or the resulting residual.
+///
+/// # Errors
+/// Returns normalization failures or exhaustion while retaining origin paths.
+pub fn normalize_binding_with_defaults(
+    model: &ValidatedExpressionModel,
+    selected: &ModuleSymbolIdentity,
+    remaining: &mut ExpressionLimits,
+    cancellation: &CancellationToken,
+    marked: &DefaultLookup<'_>,
+) -> Result<(NormalizedBinding, DefaultPaths), EvaluationError> {
+    normalize(model, selected, remaining, cancellation, Some(marked))
+}
+
+/// Shared producer evaluation and optional default trace.
+fn normalize(
+    model: &ValidatedExpressionModel,
+    selected: &ModuleSymbolIdentity,
+    remaining: &mut ExpressionLimits,
+    cancellation: &CancellationToken,
+    marked: Option<&DefaultLookup<'_>>,
+) -> Result<(NormalizedBinding, DefaultPaths), EvaluationError> {
     let request = EvaluationRequest {
         selected,
         profiles: &model.ir().semantic_profiles,
@@ -98,7 +126,7 @@ pub fn normalize_binding_with_budget(
             NormalizedBinding::Residual(ExpressionBody::Input) => {
                 state.budget.step(0)?;
                 debit(remaining, &state.budget);
-                return Ok(result);
+                return Ok((result, Vec::new()));
             }
             NormalizedBinding::Residual(ExpressionBody::Value(_)) => {
                 return Err(EvaluationError::ExpressionType.into());
@@ -109,8 +137,16 @@ pub fn normalize_binding_with_budget(
         if let NormalizedBinding::Value(value) = &result {
             state.budget.value_output(value)?;
         }
+        let paths = match (&result, &declaration.body, marked) {
+            (
+                NormalizedBinding::Value(_),
+                Some(ExpressionBody::Expression(expression)),
+                Some(marked),
+            ) => state.trace_defaults(expression, marked, 1)?,
+            _ => Vec::new(),
+        };
         debit(remaining, &state.budget);
-        Ok(result)
+        Ok((result, paths))
     })();
     result.map_err(|flow| match flow {
         Flow::Failure(error) => error,
