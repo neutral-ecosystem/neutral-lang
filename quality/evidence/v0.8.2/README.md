@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Neutral v0.8.2 quality evidence
+
+This directory is prepared by `cargo xtask version prepare 0.8.2`. Keep the
+release-quality approval record immutable once `cargo xtask quality approve --release
+0.8.2` succeeds.
