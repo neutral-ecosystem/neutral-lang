@@ -14,6 +14,7 @@ use neutral_semantics::{
 };
 
 mod generations;
+mod graphs;
 
 /// Syntax reuse must not capture external bindings or consumer revision context.
 #[test]

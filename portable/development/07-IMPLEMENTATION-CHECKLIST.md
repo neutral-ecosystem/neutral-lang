@@ -718,9 +718,21 @@ Slice 1 — consumer contract foundation:
   cannot leak stale syntax. Independent probe contracts, guarded ports and literal
   consumer reports agree after wire decoding; roots and binding revisions do not
   rewrite complete identities. CI PR passes 1,346 tests (zero skipped) and doctests.
-  The current `/3` reader supports these operations. The full registered consumer
-  protocol/graph corpus, broader authoring coverage, and final candidate
-  qualification keep this broader item open.
+  The current `/3` reader supports these operations. The
+  [registered graph comparison](../../crates/neutral-test-suite/tests/expression_pipeline/consumer/graphs.rs)
+  checks all 31 original core dispositions through current capture, compilation
+  and independent reading, and compares the 25 applicable graph reports'
+  status, diagnostic code, subject, member path and applicable facts using an
+  example-only test consumer. Original fixture/oracle bytes remain pinned.
+  The two JSON request-shape cases are historical transport records, not
+  production typed requests. The four core-negative cases pin current
+  `NEU-EXP` classifications separately from historical `NEU-COMP` codes.
+  The [explicit binding tests](../../crates/neutral-test-suite/tests/expression_pipeline/consumer/generations.rs)
+  additionally compare retained numeric, choice, string and list length
+  restrictions under selected and unselected guards. Full report attribution
+  (including exact static member spans and public reuse-origin envelopes),
+  the registered boundary protocol comparisons, and final qualification
+  remain open. These partial comparisons do not activate the frozen suites.
 
 - [x] Register current expression source/decoder/consumer fuzz paths and
   runtime-owned seeds; extend reviewed mutation scope without lowering thresholds.

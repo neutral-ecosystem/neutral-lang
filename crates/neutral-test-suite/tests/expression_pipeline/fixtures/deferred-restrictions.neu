@@ -1,0 +1,15 @@
+neu "1.0"
+module pipeline
+use ExpressionDomain as domain
+
+public input bool enabled
+public input num count
+public input string label
+public input List<num> items
+public input string mode
+
+public domain::Bounded entry = if enabled {
+    { count: count, label: label, items: items, mode: mode }
+} else {
+    { count: 0, label: "ok", items: [], mode: "safe" }
+}

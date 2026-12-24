@@ -387,3 +387,123 @@ fn property_binding_revisions_do_not_rewrite_project_identity() {
     assert_eq!(accepted.context.target_revision, "target-1");
     assert_eq!(accepted.context.input_revision, "input-1");
 }
+
+/// Decodes the current guarded constructor against the original locked restriction vocabulary.
+fn restriction_project() -> ValidatedExpressionProject {
+    use neutral_core::VocabularyContentDigest;
+    use neutral_vocabulary::{VocabularyLock, composition};
+    let bundle = include_bytes!("../fixtures/registered/bundle.json");
+    let lock = VocabularyLock::new(
+        "ExpressionDomain",
+        "1.0.0",
+        composition::ENCODING_VERSION,
+        composition::SCHEMA_VERSION,
+        VocabularyContentDigest::from_bytes(bundle),
+        vec![composition::REQUIRED_FEATURE.to_owned()],
+    )
+    .unwrap();
+    let captured = capture_with_vocabularies(
+        include_bytes!("../fixtures/deferred-restrictions.neu"),
+        vec![neutral_compiler::CapturedVocabularyInput::new(
+            bundle.to_vec(),
+            lock,
+        )],
+    );
+    pipeline_from_capture(&captured).1
+}
+
+/// All frozen restriction families survive source, wire and explicit reader evaluation.
+#[test]
+fn integration_consumer_retains_every_deferred_field_restriction() {
+    let project = restriction_project();
+    let cancel = CancellationToken::new();
+    let contract = T::VocabularyNominal {
+        identity: "ExpressionDomain".into(),
+        version: "1.0.0".into(),
+        name: "Bounded".into(),
+    };
+    let selected = symbol("entry");
+    let view = project
+        .derive_view(
+            &ExpressionViewRequest {
+                schema: profile::PROJECT_VIEW_SCHEMA,
+                semantic_profiles: &project.ir().semantic_profiles,
+                roots: std::slice::from_ref(&selected),
+            },
+            &cancel,
+        )
+        .unwrap();
+    let obligations: std::collections::BTreeSet<_> = view
+        .restriction_obligations()
+        .map(|debt| {
+            assert_eq!(debt.contract, contract);
+            assert_eq!(debt.site.owner, selected);
+            debt.field.as_str()
+        })
+        .collect();
+    assert_eq!(
+        obligations,
+        ["count", "items", "label", "mode"].into_iter().collect()
+    );
+    let boundary = boundary(&project, &contract, &[]);
+    let identity = boundary.project_identity();
+    let names = ["enabled", "count", "label", "items", "mode"].map(symbol);
+    let types = [
+        T::Bool,
+        T::Num,
+        T::String,
+        T::List(Box::new(T::Num)),
+        T::String,
+    ];
+    let number = |s| V::Number(ExactNumber::from_source(s, 128, 128).unwrap());
+    let default = V::Record(vec![
+        ("count".into(), Some(number("0"))),
+        ("items".into(), Some(V::List(vec![]))),
+        ("label".into(), Some(V::String("ok".into()))),
+        ("mode".into(), Some(V::String("safe".into()))),
+    ]);
+    for (index, invalid) in [
+        (1, number("4")),
+        (2, V::String("long".into())),
+        (3, V::List(vec![number("1"), number("2"), number("3")])),
+        (4, V::String("invalid".into())),
+    ] {
+        for enabled in [true, false] {
+            let mut values = [
+                V::Bool(enabled),
+                number("2"),
+                V::String("ok".into()),
+                V::List(vec![number("1")]),
+                V::String("fast".into()),
+            ];
+            values[index] = invalid.clone();
+            let bindings = std::array::from_fn::<_, 5, _>(|i| Binding {
+                key: BindingKey::Input(&names[i]),
+                ty: &types[i],
+                state: BindingState::Value(&values[i]),
+            });
+            let request = request(&project, &selected, &bindings);
+            // The binding's scalar/list type is valid; the selected constructor owns the restriction.
+            boundary.validate_bindings(&request, &cancel).unwrap();
+            let report = boundary
+                .evaluate(&request, context("restriction"), &cancel)
+                .unwrap();
+            assert_eq!(report.project_identity, identity);
+            if enabled {
+                assert_eq!(
+                    report.outcome,
+                    R::Failure(EvaluationError::Restriction),
+                    "field {index}"
+                );
+            } else {
+                assert_eq!(
+                    report.outcome,
+                    R::Value {
+                        ty: &contract,
+                        value: default.clone()
+                    }
+                );
+            }
+        }
+    }
+}
