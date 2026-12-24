@@ -15,6 +15,7 @@ use neutral_semantics::{
 
 mod generations;
 mod graphs;
+mod registered_boundary;
 
 /// Syntax reuse must not capture external bindings or consumer revision context.
 #[test]

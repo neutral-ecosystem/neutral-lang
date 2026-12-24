@@ -658,7 +658,7 @@ Slice 1 — consumer contract foundation:
   redacted interpretation closure, and negotiate exact artifact tuples/features.
   Decoded-fixture, independent-bound, allocation/cancellation and recovery tests
   pass; standalone source activation and JSON transport are not implied.
-- [ ] Retain typed external/output inputs and unresolved restriction obligations;
+- [x] Retain typed external/output inputs and unresolved restriction obligations;
   expose separately guarded value dependencies and explicit prerequisite data,
   with consumer binding/availability/failure reports and no implicit scheduler.
   Raw `/3` project data and compiler-independent all-branch semantic checks retain
@@ -729,11 +729,26 @@ Slice 1 — consumer contract foundation:
   `NEU-EXP` classifications separately from historical `NEU-COMP` codes.
   The [explicit binding tests](../../crates/neutral-test-suite/tests/expression_pipeline/consumer/generations.rs)
   additionally compare retained numeric, choice, string and list length
-  restrictions under selected and unselected guards. Full report attribution
-  (including exact static member spans and public reuse-origin envelopes),
-  the registered boundary protocol comparisons, and final qualification
-  remain open. These partial comparisons do not activate the frozen suites.
+  restrictions under selected and unselected guards. The
+  [registered boundary comparison](../../crates/neutral-test-suite/tests/expression_pipeline/consumer/registered_boundary.rs)
+  compiles the original pinned source under /3 and compares all seven entry
+  dispositions through the standalone encoded reader probe, including canonical
+  order, empty views, private-root rejection and unchanged logical identity.
+  Three public-origin cases compare supplied classifications and private-owner
+  redaction; the original private-reuse occurrence also matches the retained
+  provenance range and digest. All 32 boundary IDs have explicit dispositions.
+  Fourteen general member-selector requests, two malformed artifact records,
+  six historical compatibility requests, and complete report attribution
+  (including exact static member spans and public reuse-origin envelopes)
+  remain outside this comparison. The current entry API merges private,
+  absent and malformed roots into its typed invalid-input error.
+  Track the 14 selectors and member attribution under the v0.8.3 standalone
+  reader probe. The v0.8.4 member-path, self-contained artifact and compatibility
+  suites cover those selectors, both malformed records and all six historical
+  compatibility requests. Operation-only assertions count as inventory, not passes.
+  comparisons do not activate the frozen suites or close final qualification.
 
+  These partial comparisons do not activate the frozen suites or close final qualification.
 - [x] Register current expression source/decoder/consumer fuzz paths and
   runtime-owned seeds; extend reviewed mutation scope without lowering thresholds.
   Four source seeds cover guarded inputs/outputs, nested matching, short-circuit
