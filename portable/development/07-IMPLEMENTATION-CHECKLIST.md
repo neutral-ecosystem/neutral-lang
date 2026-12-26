@@ -932,38 +932,79 @@ Evidence for the seven consumer and round-trip checks above:
 
 ### `v0.8.4` — validation gate
 
-- [ ] Run catalogue identity, overlay revision, limits, stale/cancelled request,
+- [x] Run catalogue identity, overlay revision, limits, stale/cancelled request,
   formatting, diagnostic, and round-trip suites.
-- [ ] Verify separate vocabulary authoring metadata affects presentation only;
+- [x] Verify separate vocabulary authoring metadata affects presentation only;
   semantic contracts, project IR, and identity stay unchanged.
-- [ ] Audit that no adapter or descriptor contains executable callbacks.
-- [ ] Review authoring/core independent version compatibility.
-- [ ] Pass bounded consumer-data/protocol and authoring tests for wrong output
+- [x] Audit that no adapter or descriptor contains executable callbacks.
+- [x] Review authoring/core independent version compatibility.
+- [x] Pass bounded consumer-data/protocol and authoring tests for wrong output
   types, unavailable outputs, private dependencies, cyclic consumer graphs,
   unsupported targets, explicit alternatives, and malformed/unknown members.
-- [ ] Verify data transport is distinguished from consumer interpretation;
+- [x] Verify data transport is distinguished from consumer interpretation;
   core-valid consumer-invalid graphs cannot be mislabeled compiler failures.
-- [ ] Pass composite-field/default/constraint projection, formatting, no-op
+
+  [Authoring checks](../../crates/neutral-test-suite/tests/expression_pipeline/authoring.rs)
+  compare catalogue and overlay descriptors, reopened revisions, IR and mappings.
+  [Discovery](../../crates/neutral-compiler/src/frontend/project_semantics/expressions/authoring/discovery.rs)
+  accepts authoring /2 with capture /3, IR /3 and frozen semantic profiles.
+  Authoring /1 and /3 reject. Descriptor, vocabulary, presentation and consumer
+  protocol fields contain data only. The presentation lookup predicate runs
+  locally during validation and is never retained.
+
+  The [31 graph cases](../../crates/neutral-test-suite/tests/expression_pipeline/consumer/graphs.rs)
+  check compiler acceptance before interpreting consumer policy. Original
+  byte spans refer to the original capture. The example request decoder checks
+  the closed top-level envelope, including duplicate and unknown keys.
+
+- [x] Pass composite-field/default/constraint projection, formatting, no-op
   identity, cancellation, hostile-input, and clean/incremental equivalence suites.
-- [ ] Pass member-path/type/bounds, ambiguous/private/missing-root, attribution
+- [x] Pass member-path/type/bounds, ambiguous/private/missing-root, attribution
   redaction, static fan-out/join, self-contained artifact, and producer/reader
   compatibility/unknown-required-feature suites, including old-profile regressions.
-- [ ] Pass expression typing, short-circuit/unselected-branch errors, exhaustive
+- [x] Pass expression typing, short-circuit/unselected-branch errors, exhaustive
   matching, arithmetic/division boundaries, Unicode/conversion, parameter scope,
   duplicate generated symbols, finite matrix ordering and exact/one-over suites.
-- [ ] Compare static folding, the shared deferred evaluator and an independent
+- [x] Compare static folding, the shared deferred evaluator and an independent
   interpreter against literal exact/rounded decimal vectors: `1 / 8`, `1 / 3`,
   signed rounding, precision boundaries, division by zero and resource limits.
   Prove skipped branches do not demand unavailable outputs or evaluate errors.
-- [ ] Pass static/deferred phase and missing/skipped-output consumer cases,
+- [x] Pass static/deferred phase and missing/skipped-output consumer cases,
   cancellation/allocation faults, independent interpretation, expression identity
   vectors, and actual clean/cache equivalence without running backend operations.
-- [ ] Compare selected/unselected unavailable and invalid-value paths; verify
+- [x] Compare selected/unselected unavailable and invalid-value paths; verify
   structural typing checks all branches, guarded outputs do not become implicit
   prerequisites, and bound values/results obey retained restrictions.
-- [ ] Prove static-expression/literal and template/explicit-expansion logical
+- [x] Prove static-expression/literal and template/explicit-expansion logical
   equivalence, captured/source-evidence differences, canonical deferred-expression
   non-equivalence, and external-binding/project-identity separation.
+
+Validation evidence for the remaining seven checks. `cargo xtask ci pr`
+passed all 1,055 tests across 42 binaries with zero skipped.
+
+- [Authoring](../../crates/neutral-test-suite/tests/expression_pipeline/authoring.rs),
+  [formatting](../../crates/neutral-compiler/tests/expression_source/current_formatter.rs)
+  and [cache comparisons](../../crates/neutral-test-suite/tests/expression_pipeline/cache.rs)
+  cover composite defaults and restrictions, retry after faults, and changed
+  source and vocabulary inputs.
+- [Reader selection](../../crates/neutral-reader/tests/expression/selection.rs),
+  [selector validation](../../crates/neutral-semantics/tests/validation/selectors.rs)
+  and [consumer graphs](../../crates/neutral-test-suite/tests/expression_pipeline/consumer/graphs.rs)
+  check public visibility, typed paths, attribution and graph structure.
+  [Registered cases](../../crates/neutral-test-suite/tests/expression_pipeline/registered/mod.rs)
+  cover feature negotiation, branch typing, matching, conversion and expansion.
+- [Seven division vectors](../../crates/neutral-test-suite/tests/expression_pipeline/fixtures/identity-supplement/division.json)
+  supply the same literals to the [compiler and deferred evaluator](../../crates/neutral-test-suite/tests/expression_pipeline/consumer.rs)
+  and the [independent rational checker](../../crates/neutral-test-suite/tests/expression_pipeline/fixtures/identity-supplement/verify.py).
+  The evaluator rejects exhausted work and an undersized coefficient budget.
+  [Exact and one-over controls](../../crates/neutral-semantics/tests/validation/evaluation_qualification.rs)
+  also cover allocation failure, cancellation and recovery.
+- [Binding generations](../../crates/neutral-test-suite/tests/expression_pipeline/consumer/generations.rs)
+  and [guard paths](../../crates/neutral-test-suite/tests/expression_pipeline/projection.rs)
+  distinguish structural rejection from selected demand. The registered
+  static/literal and matrix/explicit pairs compare captured and logical identity.
+  [Frozen identity partitions](../../crates/neutral-ir/tests/expression_identity.rs)
+  distinguish residual operand order and exclude caller-supplied values.
 
 ### Promote to `v0.9.0`
 

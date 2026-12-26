@@ -7,6 +7,33 @@ use neutral_core::{SourceContentDigest, VocabularyContentDigest};
 use neutral_vocabulary::{VocabularyLock, composition};
 use serde_json::Value as J;
 
+/// Closed top-level envelope of the registered example adapter, separate from core capture.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExampleRequest {
+    schema: String,
+    entry: [String; 3],
+    target: J,
+    bindings: J,
+    controls: J,
+    alternative: Option<J>,
+}
+
+/// Bound the fixture before decoding and preserve duplicate keys until the struct visitor runs.
+fn decode_request(bytes: &[u8]) -> Result<J, &'static str> {
+    if bytes.len() > 65_536 {
+        return Err("EXC-006");
+    }
+    let request: ExampleRequest = serde_json::from_slice(bytes).map_err(|_| "EXC-006")?;
+    if request.schema != "neutral.example-consumer-request/1" {
+        return Err("EXC-006");
+    }
+    Ok(serde_json::json!({
+        "schema": request.schema, "entry": request.entry, "target": request.target,
+        "bindings": request.bindings, "controls": request.controls, "alternative": request.alternative,
+    }))
+}
+
 /// Reads immutable test fixtures independently of the temporary portable plan.
 fn input(name: &str) -> Vec<u8> {
     std::fs::read(
@@ -70,6 +97,10 @@ fn integration_registered_consumer_graph_core_phase() {
             format!("sha256:{}", file["sha256"].as_str().unwrap())
         );
     }
+    let valid = serde_json::to_vec(&registry["defaults"]).unwrap();
+    assert_eq!(decode_request(&valid).unwrap(), registry["defaults"]);
+    assert_eq!(decode_request(&valid[..valid.len() - 1]), Err("EXC-006"));
+    assert_eq!(decode_request(&vec![b' '; 65_537]), Err("EXC-006"));
     let cases = registry["cases"].as_array().unwrap();
     let oracles = reports["cases"].as_array().unwrap();
     let ids = |cases: &[J]| {
@@ -92,19 +123,27 @@ fn integration_registered_consumer_graph_core_phase() {
         if expected["core"]["status"] == "accepted" {
             assert!(result.is_ok(), "{id}: {:?}", result.err());
             let (_, decoded) = pipeline_from_capture(&captured);
+            let cancel = CancellationToken::new();
+            let editor = neutral_compiler::authoring::open(&captured, &cancel).unwrap();
+            let projected = editor
+                .project(editor.revision(), editor.model(), &cancel)
+                .unwrap();
+            let (_, authored) = pipeline_from_capture(&projected.captured);
+            assert_eq!(&*projected.ir, authored.ir(), "{id}");
             assert_eq!(
                 decoded.ir().semantic_profiles,
                 SemanticProfiles::try_frozen().unwrap()
             );
             if case.get("request_file").is_none() {
                 compare_graph(&decoded, case, &registry["defaults"], expected);
+                // Reformatting changes byte offsets. The frozen span belongs to the original capture.
+                if id != "public-reuse-origin-redacted" {
+                    compare_graph(&authored, case, &registry["defaults"], expected);
+                }
             } else {
-                // These are legacy JSON request-shape cases, not typed /3 requests.
-                assert!(matches!(
-                    id,
-                    "malformed-request-unknown-member" | "malformed-request-duplicate-member"
-                ));
-                assert_eq!(expected["report"]["diagnostics"][0]["code"], "EXC-006");
+                let bytes = input(case["request_file"].as_str().unwrap());
+                let code = decode_request(&bytes).unwrap_err();
+                assert_eq!(expected["report"]["diagnostics"][0]["code"], code, "{id}");
             }
         } else {
             let error = result.err().unwrap_or_else(|| panic!("{id} accepted"));

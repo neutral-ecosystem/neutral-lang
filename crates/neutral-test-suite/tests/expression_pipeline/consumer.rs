@@ -438,3 +438,74 @@ fn integration_restriction_debt_survives_until_value_supply() {
     assert_eq!(project.model().restriction_obligations().len(), 1);
     assert_eq!(view.restriction_obligations().count(), 1);
 }
+
+/// Share literal division cases with the independent rational checker, including exact long results.
+#[test]
+fn integration_division_vectors_cross_static_and_deferred_wire() {
+    let cases: Vec<[&str; 3]> =
+        serde_json::from_str(include_str!("fixtures/identity-supplement/division.json")).unwrap();
+    let cancel = CancellationToken::new();
+    let divisor = symbol("divisor");
+    let selected = symbol("quotient");
+    let number = |text| V::Number(ExactNumber::from_source(text, 128, 128).unwrap());
+    for [left, right, expected] in cases {
+        let source = format!(
+            r#"neu "1.0"
+module pipeline
+public input num divisor
+public num quotient = {left} / divisor
+public bool skipped = false && ({left} / {right} == 0)
+"#
+        );
+        let (_, project) = pipeline(source.as_bytes());
+        assert_eq!(value(&project, "skipped"), &V::Bool(false));
+        let supplied = number(right);
+        let bindings = [Binding {
+            key: BindingKey::Input(&divisor),
+            ty: &T::Num,
+            state: BindingState::Value(&supplied),
+        }];
+        let mut request = EvaluationRequest {
+            selected: &selected,
+            profiles: &project.ir().semantic_profiles,
+            bindings: &bindings,
+            associations: &[],
+            limits: ExpressionLimits::hard(),
+        };
+        // Both input coefficients fit. The exact 0.125 result needs three digits.
+        if (left, right) == ("1", "8") {
+            request.limits.coefficient_digits = 2;
+            assert_eq!(
+                neutral_semantics::evaluate(project.model(), &request, &cancel),
+                R::Failure(EvaluationError::Limit)
+            );
+            request.limits = ExpressionLimits::hard();
+        }
+        request.limits.work = 1;
+        assert_eq!(
+            neutral_semantics::evaluate(project.model(), &request, &cancel),
+            R::Failure(EvaluationError::Limit)
+        );
+        request.limits = ExpressionLimits::hard();
+        let result = neutral_semantics::evaluate(project.model(), &request, &cancel);
+        let literal =
+            format!("neu \"1.0\"\nmodule pipeline\npublic num quotient = {left} / {right}\n");
+        if expected == "division-zero" {
+            assert_eq!(result, R::Failure(EvaluationError::DivisionByZero));
+            let error = compile_expression_project(&capture(literal.as_bytes()), &cancel)
+                .err()
+                .unwrap();
+            assert_eq!(error.code, EvaluationError::DivisionByZero.code());
+        } else {
+            let (_, folded) = pipeline(literal.as_bytes());
+            assert_eq!(value(&folded, "quotient"), &number(expected));
+            assert_eq!(
+                result,
+                R::Value {
+                    ty: &T::Num,
+                    value: number(expected)
+                }
+            );
+        }
+    }
+}

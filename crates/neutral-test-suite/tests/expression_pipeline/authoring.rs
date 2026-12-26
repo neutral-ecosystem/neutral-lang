@@ -181,6 +181,10 @@ fn integration_authoring_presentation_is_bounded_and_revision_only() {
         projected.captured.sources()[0].bytes()
     );
     assert_eq!(*baseline.ir, *projected.ir);
+    let without_hints = editor::open(&projected.captured, &cancel).unwrap();
+    let original = editor::open(&baseline.captured, &cancel).unwrap();
+    assert_eq!(without_hints.revision(), original.revision());
+    assert_eq!(without_hints.overlay().presentation().len(), 0);
     assert_eq!(baseline.mappings, projected.mappings);
     snapshot.set_presentation(&[], limits, &cancel).unwrap();
     assert_eq!(snapshot.revision(), revision);
@@ -522,6 +526,16 @@ fn integration_authoring_vocabulary_defaults_and_output_selectors() {
         Err(AuthoringError::Unsupported)
     ));
     let catalogue = editor::discover(&captured, editor::PROFILE, &cancel).unwrap();
+    let profiles = catalogue.profiles();
+    assert_eq!(profiles.authoring, "neutral.authoring/2");
+    assert_eq!(profiles.ir, profile::PROJECT_IR_SCHEMA);
+    assert_eq!(profiles.semantics, &SemanticProfiles::try_frozen().unwrap());
+    assert_eq!(catalogue.core_types(), overlay.catalogue().core_types());
+    assert_eq!(catalogue.constructs(), overlay.catalogue().constructs());
+    assert!(matches!(
+        editor::discover(&captured, "neutral.authoring/3", &cancel),
+        Err(AuthoringError::Unsupported)
+    ));
     assert!(catalogue.constructs().is_sorted_by_key(|item| item.name));
     assert_eq!(
         overlay.catalogue().profiles().capture,

@@ -280,6 +280,7 @@ dependencies = [
  "neutral-reader",
  "neutral-semantics",
  "neutral-vocabulary",
+ "serde",
  "serde_json",
 ]
 

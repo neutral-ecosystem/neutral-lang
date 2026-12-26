@@ -13,6 +13,16 @@ from reference import encoded_project, project_partitions
 def verify():
     """Recompute every registered transcript, complete frame and rational result."""
     folder = Path(__file__).parent
+    divisions = json.loads((folder / "division.json").read_text())
+    for left, right, literal in divisions:
+        try:
+            result = divide(left, right)
+        except ZeroDivisionError:
+            require(literal == "division-zero", "unexpected zero divisor")
+        else:
+            require(result == number(literal), f"division mismatch: {left}/{right}")
+    require(len(divide("1", "8")["coefficient"]) == 3, "exact coefficient budget")
+    print(f"PASS {len(divisions)} rational division vectors")
     vectors = json.loads((folder / "vectors.json").read_text())
     require(vectors["schema"] == "neutral.headless-identity-supplement/1", "supplement schema")
     baselines = json.loads((folder / "baselines.json").read_text())

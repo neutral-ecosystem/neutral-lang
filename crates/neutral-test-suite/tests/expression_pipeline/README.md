@@ -11,7 +11,16 @@ No ambient bindings, execution, backend adapters or acquisition are involved.
   guarded dependency/public-view results.
 - `consumer.rs`: explicitly supplied input/output generations, complete result
   validation, guarded demand, unavailable/failed reports and vocabulary restriction
-  obligations that survive encoding.
+  obligations that survive encoding. The [division cases](fixtures/identity-supplement/division.json)
+  use decimal strings throughout. The compiler folds literal quotients and
+  the decoded evaluator receives the divisor as an external input. The
+  [reference checker](fixtures/identity-supplement/verify.py) computes the
+  same results using rational arithmetic and checks division by zero.
+- `consumer/graphs.rs`: check compiler status before consumer policy. Reproject
+  core-valid graphs through authoring and compare decoded facts. Use the original
+  capture for pinned source offsets. The test adapter bounds the example JSON
+  envelope at 64 KiB and rejects duplicate and unknown top-level members before
+  conversion to a map.
 - `consumer/generations.rs`: byte parity with the [standalone reader fixtures](../../../neutral-probe/tests/README.md), exact policy/result
   associations, malformed skipped generations, null/absence/unavailable/failure,
   explicit unavailable attribution and adapter/target/input revision invariance.
