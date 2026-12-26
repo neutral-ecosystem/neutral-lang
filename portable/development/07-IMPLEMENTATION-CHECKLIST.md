@@ -25,7 +25,7 @@ finite expansion, independent reading, and syntax-cache behavior have production
 coverage. The [current authoring bridge](../../docs/authoring-matrix-model.md)
 projects multi-source edits and matches registered source and mapping vectors.
 Full consumer protocol/graph comparisons, remaining authoring contract work,
-the generic Editor probe, and final candidate qualification remain open. The
+broader Editor qualification across core and vocabulary features, and final candidate qualification remain open. The
 [contract checklist](../specs/contracts/v1-checklist.md) summarizes requirement
 groups, and the [validation ledger](06-VALIDATION-LEDGER.md) records milestones.
 
@@ -880,11 +880,17 @@ cases remain in the
 
 ### `v0.8.3` — public integration gate
 
-- [ ] Complete the general Editor probe from discovery only. The headless
-  integration probe covers the Slice 4 authoring path.
-- [ ] Verify create, import, edit, project, compile, save, reopen, and no-op
-  round trip without private parser/AST access.
-- [ ] Verify compiler authority on authoring-preflight disagreement.
+- [x] Complete the general [Editor probe](../../crates/neutral-test-suite/tests/expression_pipeline/editor.rs)
+  from discovery only. Check editable descriptors and unit actions before
+  creating a string binding in an empty module. Discover the editable output,
+  variant alternatives, and vocabulary fields through the public model and ports.
+- [x] Verify create, import, edit, project, compile, save, reopen, and no-op
+  round trip without private parser/AST access. Compare projected IR with
+  independently compiled and decoded IR, then verify model equality on reopen
+  and byte-identical source after a no-op save.
+- [x] Verify compiler authority on authoring-preflight disagreement. An unknown
+  alternative reaches the compiler and returns `NEU-EXP-008`. The accepted
+  model survives and a discovered alternative projects successfully.
 - [ ] Pass a standalone reader-only consumer probe enumerating typed operations,
   inputs/results, resource/prerequisite/output connections, deferred conditions,
   and their public interpretive closure without compiler-private access.

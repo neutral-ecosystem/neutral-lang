@@ -8,7 +8,7 @@ original paths and bytes so existing approvals, pins and references stay valid.
 | Active module | Responsibility |
 | --- | --- |
 | `source_pipeline/` | File-backed current sources, imports, cache and CLI/probe processes |
-| `expression_pipeline/` | Complete wire, literal results, consumers, views, identities and registered expression corpus |
+| `expression_pipeline/` | [Headless Editor](expression_pipeline/editor.rs) discovery, creation, compiler rejection and save/reopen checks, plus wire, literal results, consumers, views, identities and registered expression corpus |
 | `composition_contract/` | Raw catalogue contracts and current capture/reader integration; its `pipeline/` record is historical |
 | `transport/` | Complete current artifact round trips, deterministic wire and hostile decoding |
 | `hardening/` | Current-source/property campaigns and deterministic fuzz smoke |

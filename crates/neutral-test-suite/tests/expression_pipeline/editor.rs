@@ -14,24 +14,27 @@ use neutral_ir::{
 };
 
 /// Applies a selector edit discovered from the authored binding shape.
-fn edit_alternative(editor: &Snapshot<'_>, owner: &str, tag: &str) -> authoring::Model {
+fn edit_alternative(editor: &Snapshot<'_>, tag: &str) -> authoring::Model {
     let mut model = editor.model().clone();
-    let declaration = model
+    let selector = model
         .declarations
         .iter_mut()
-        .find(|declaration| declaration.name == owner)
-        .unwrap();
-    assert!(
-        declaration
-            .edit_actions()
-            .contains(&EditAction::EditDeclaration)
-    );
-    let DeclarationKind::Binding { value, .. } = &mut declaration.kind else {
-        panic!("expected an authored binding");
-    };
-    let ExpressionKind::Output { selector, .. } = &mut value.kind else {
-        panic!("expected a typed output");
-    };
+        .find_map(|declaration| {
+            if !declaration
+                .edit_actions()
+                .contains(&EditAction::EditDeclaration)
+            {
+                return None;
+            }
+            let DeclarationKind::Binding { value, .. } = &mut declaration.kind else {
+                return None;
+            };
+            match &mut value.kind {
+                ExpressionKind::Output { selector, .. } => Some(selector),
+                _ => None,
+            }
+        })
+        .expect("editable output binding");
     let segment = selector
         .iter_mut()
         .find(|segment| matches!(segment, SelectorSegment::Alternative(_)))
@@ -79,10 +82,53 @@ fn assert_origins(project: &ValidatedExpressionProject) {
     }
 }
 
-/// Discovers ports, edits a selector, verifies compiler diagnostics and reopens emitted source.
+/// Creates a binding in a new module using the public catalogue and unit actions.
 #[test]
-fn integration_editor_discovers_edits_and_reopens_public_contracts() {
-    let source = br#"neu "1.0"
+fn integration_editor_creates_from_discovery() {
+    use authoring::{Availability, Declaration, Expression, ScalarType, SourceType};
+
+    let captured = capture_with_vocabularies(b"neu \"1.0\"\nmodule pipeline\n", vec![]);
+    let cancel = CancellationToken::new();
+    let catalogue = authoring::discover(&captured, authoring::PROFILE, &cancel).unwrap();
+    for (descriptors, name) in [
+        (catalogue.core_types(), "string"),
+        (catalogue.constructs(), "binding"),
+        (catalogue.constructs(), "text"),
+    ] {
+        assert!(
+            descriptors
+                .iter()
+                .any(|item| item.name == name && item.availability == Availability::Editable)
+        );
+    }
+    let editor = authoring::open(&captured, &cancel).unwrap();
+    assert!(
+        editor
+            .overlay()
+            .unit_edit_actions(&editor.units()[0].module)
+            .contains(&EditAction::AddDeclaration)
+    );
+    let mut model = editor.model().clone();
+    assert_eq!(model.declarations.len(), 0);
+    model.declarations.push(Declaration {
+        id: 1,
+        name: "label".into(),
+        public: true,
+        kind: DeclarationKind::Binding {
+            ty: SourceType::Scalar(ScalarType::String),
+            value: Expression {
+                id: 2,
+                kind: ExpressionKind::String("created".into()),
+            },
+        },
+    });
+    let created = editor.project(editor.revision(), &model, &cancel).unwrap();
+    let (_, decoded) = pipeline_from_capture(&created.captured);
+    assert_eq!(value(&decoded, "label"), &V::String("created".into()));
+}
+
+/// Imported project with vocabulary-backed alternatives and distinct value origins.
+const EDITOR_SOURCE: &[u8] = br#"neu "1.0"
 module pipeline
 use PipelineDomain as domain
 
@@ -117,14 +163,24 @@ public string selected = output<string>(ref(producer), Choice, [
     { kind: "field", name: "mode" },
 ])
 "#;
-    let captured = capture_with_vocabularies(source, bounds::vocabularies());
+
+/// Discovers ports, edits a selector, verifies compiler diagnostics and reopens emitted source.
+#[test]
+fn integration_editor_discovers_edits_and_reopens_public_contracts() {
+    let captured = capture_with_vocabularies(EDITOR_SOURCE, bounds::vocabularies());
     let cancel = CancellationToken::new();
     let snapshot = authoring::open(&captured, &cancel).unwrap();
+    let choice = snapshot
+        .model()
+        .declarations
+        .iter()
+        .find(|item| matches!(item.kind, DeclarationKind::Variant(_)))
+        .unwrap();
     let ports: Vec<_> = snapshot
         .overlay()
         .type_ports(DescriptorId::Source {
-            module: "pipeline",
-            name: "Choice",
+            module: &snapshot.units()[0].module,
+            name: &choice.name,
         })
         .unwrap()
         .filter(|port| port.kind == PortKind::Alternative)
@@ -148,7 +204,9 @@ public string selected = output<string>(ref(producer), Choice, [
         .unwrap();
     assert!(fields.into_iter().any(|port| matches!(port.ty, PortType::Resolved(ProjectPublicType::VocabularyNominal { identity, .. }) if identity == "Base")));
 
-    let invalid = edit_alternative(&snapshot, "selected", "missing");
+    // The editable selector shape permits a tag the compiler rejects.
+    let accepted = snapshot.model().clone();
+    let invalid = edit_alternative(&snapshot, "missing");
     let Err(AuthoringError::Compiler(diagnostic)) =
         snapshot.project(snapshot.revision(), &invalid, &cancel)
     else {
@@ -156,7 +214,8 @@ public string selected = output<string>(ref(producer), Choice, [
     };
     assert_eq!(diagnostic.code, "NEU-EXP-008");
 
-    let edited = edit_alternative(&snapshot, "selected", ports[1].name);
+    assert_eq!(snapshot.model(), &accepted);
+    let edited = edit_alternative(&snapshot, ports[1].name);
     let projection = snapshot
         .project(snapshot.revision(), &edited, &cancel)
         .unwrap();
@@ -167,6 +226,7 @@ public string selected = output<string>(ref(producer), Choice, [
             .any(|mapping| mapping.role == MappingRole::Connection)
     );
     let (_, decoded) = pipeline_from_capture(&projection.captured);
+    assert_eq!(&*projection.ir, decoded.ir());
     assert_origins(&decoded);
     let saved = projection.captured.sources()[0].bytes();
     let imported = capture_with_vocabularies(saved, bounds::vocabularies());
