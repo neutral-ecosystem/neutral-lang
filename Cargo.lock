@@ -175,7 +175,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "neutral-bench"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-compiler",
  "neutral-core",
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "neutral-cli"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-compiler",
  "neutral-core",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "neutral-compiler"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-core",
  "neutral-ir",
@@ -211,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "neutral-core"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "sha2",
  "triomphe",
@@ -220,7 +220,7 @@ dependencies = [
 
 [[package]]
 name = "neutral-encoding"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-core",
  "neutral-ir",
@@ -231,25 +231,26 @@ dependencies = [
 
 [[package]]
 name = "neutral-ir"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-core",
 ]
 
 [[package]]
 name = "neutral-probe"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-core",
  "neutral-encoding",
  "neutral-ir",
  "neutral-reader",
+ "neutral-semantics",
  "neutral-test-support",
 ]
 
 [[package]]
 name = "neutral-reader"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-core",
  "neutral-ir",
@@ -259,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "neutral-semantics"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-core",
  "neutral-ir",
@@ -268,7 +269,7 @@ dependencies = [
 
 [[package]]
 name = "neutral-test-suite"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-cli",
  "neutral-compiler",
@@ -284,11 +285,11 @@ dependencies = [
 
 [[package]]
 name = "neutral-test-support"
-version = "0.8.3"
+version = "0.8.4"
 
 [[package]]
 name = "neutral-vocabulary"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "neutral-core",
  "neutral-ir",
@@ -576,7 +577,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "cargo_metadata",
  "neutral-test-support",

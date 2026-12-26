@@ -39,76 +39,13 @@ fn request<'a>(
     }
 }
 
-/// Consumer-owned prerequisite fields remain ordinary values, never implicit output demands.
+/// The standalone consumer reads exactly the artifact produced by the current source fixture.
 #[test]
-fn integration_prerequisites_do_not_become_guarded_value_edges() {
-    let project = project();
-    let cancel = CancellationToken::new();
-    let (entry, enabled, producer, prepare) = (
-        symbol("entry"),
-        symbol("enabled"),
-        symbol("producer"),
-        symbol("prepare"),
-    );
-    let result = contract("Result");
-    let selector = [
-        SelectorSegment::Field("values".into()),
-        SelectorSegment::Index(1),
-    ];
-    let dependencies = project
-        .dependencies(&entry, ExpressionInspectionLimits::default(), &cancel)
-        .unwrap();
-    assert_eq!(dependencies.edges().len(), 2);
-    assert_eq!(dependencies.edges()[0].key, BindingKey::Input(&enabled));
+fn integration_standalone_consumer_wire_matches_source() {
+    let bytes = encode_expression_project(&project(), &CancellationToken::new()).unwrap();
     assert_eq!(
-        dependencies.edges()[1].key,
-        BindingKey::Output {
-            target: &producer,
-            result_type: &result,
-            selector: &selector,
-        }
-    );
-    assert_eq!(
-        dependencies.edges()[1].guards[0].condition,
-        GuardCondition::Boolean(true)
-    );
-    let report = contract("Report");
-    let plan = contract("Plan");
-    let associations = [OutputAssociation {
-        target: &producer,
-        result_type: &result,
-    }];
-    let boundary = boundary(&project, &report, &associations);
-    let off = V::Bool(false);
-    let bindings = [Binding {
-        key: BindingKey::Input(&enabled),
-        ty: &T::Bool,
-        state: BindingState::Value(&off),
-    }];
-    let outcome = boundary
-        .evaluate(
-            &request(&project, &entry, &bindings),
-            context("generation"),
-            &cancel,
-        )
-        .unwrap();
-    assert_eq!(
-        outcome.outcome,
-        R::Value {
-            ty: &plan,
-            value: V::Record(vec![
-                (
-                    "prerequisites".into(),
-                    Some(V::List(vec![V::Reference(prepare)]))
-                ),
-                (
-                    "value".into(),
-                    Some(V::Number(
-                        ExactNumber::from_source("0.125", 128, 128).unwrap()
-                    ))
-                ),
-            ])
-        }
+        bytes.as_slice(),
+        include_bytes!("../../../../neutral-probe/tests/consumer.bin")
     );
 }
 
@@ -412,98 +349,13 @@ fn restriction_project() -> ValidatedExpressionProject {
     pipeline_from_capture(&captured).1
 }
 
-/// All frozen restriction families survive source, wire and explicit reader evaluation.
+/// Keep the independently consumed restriction artifact synchronized with its locked vocabulary.
 #[test]
-fn integration_consumer_retains_every_deferred_field_restriction() {
-    let project = restriction_project();
-    let cancel = CancellationToken::new();
-    let contract = T::VocabularyNominal {
-        identity: "ExpressionDomain".into(),
-        version: "1.0.0".into(),
-        name: "Bounded".into(),
-    };
-    let selected = symbol("entry");
-    let view = project
-        .derive_view(
-            &ExpressionViewRequest {
-                schema: profile::PROJECT_VIEW_SCHEMA,
-                semantic_profiles: &project.ir().semantic_profiles,
-                roots: std::slice::from_ref(&selected),
-            },
-            &cancel,
-        )
-        .unwrap();
-    let obligations: std::collections::BTreeSet<_> = view
-        .restriction_obligations()
-        .map(|debt| {
-            assert_eq!(debt.contract, contract);
-            assert_eq!(debt.site.owner, selected);
-            debt.field.as_str()
-        })
-        .collect();
+fn integration_consumer_restriction_wire_matches_source() {
+    let bytes =
+        encode_expression_project(&restriction_project(), &CancellationToken::new()).unwrap();
     assert_eq!(
-        obligations,
-        ["count", "items", "label", "mode"].into_iter().collect()
+        bytes.as_slice(),
+        include_bytes!("../../../../neutral-probe/tests/restrictions.bin")
     );
-    let boundary = boundary(&project, &contract, &[]);
-    let identity = boundary.project_identity();
-    let names = ["enabled", "count", "label", "items", "mode"].map(symbol);
-    let types = [
-        T::Bool,
-        T::Num,
-        T::String,
-        T::List(Box::new(T::Num)),
-        T::String,
-    ];
-    let number = |s| V::Number(ExactNumber::from_source(s, 128, 128).unwrap());
-    let default = V::Record(vec![
-        ("count".into(), Some(number("0"))),
-        ("items".into(), Some(V::List(vec![]))),
-        ("label".into(), Some(V::String("ok".into()))),
-        ("mode".into(), Some(V::String("safe".into()))),
-    ]);
-    for (index, invalid) in [
-        (1, number("4")),
-        (2, V::String("long".into())),
-        (3, V::List(vec![number("1"), number("2"), number("3")])),
-        (4, V::String("invalid".into())),
-    ] {
-        for enabled in [true, false] {
-            let mut values = [
-                V::Bool(enabled),
-                number("2"),
-                V::String("ok".into()),
-                V::List(vec![number("1")]),
-                V::String("fast".into()),
-            ];
-            values[index] = invalid.clone();
-            let bindings = std::array::from_fn::<_, 5, _>(|i| Binding {
-                key: BindingKey::Input(&names[i]),
-                ty: &types[i],
-                state: BindingState::Value(&values[i]),
-            });
-            let request = request(&project, &selected, &bindings);
-            // The binding's scalar/list type is valid; the selected constructor owns the restriction.
-            boundary.validate_bindings(&request, &cancel).unwrap();
-            let report = boundary
-                .evaluate(&request, context("restriction"), &cancel)
-                .unwrap();
-            assert_eq!(report.project_identity, identity);
-            if enabled {
-                assert_eq!(
-                    report.outcome,
-                    R::Failure(EvaluationError::Restriction),
-                    "field {index}"
-                );
-            } else {
-                assert_eq!(
-                    report.outcome,
-                    R::Value {
-                        ty: &contract,
-                        value: default.clone()
-                    }
-                );
-            }
-        }
-    }
 }

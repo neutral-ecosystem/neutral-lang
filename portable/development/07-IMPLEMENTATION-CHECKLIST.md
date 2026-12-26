@@ -891,27 +891,44 @@ cases remain in the
 - [x] Verify compiler authority on authoring-preflight disagreement. An unknown
   alternative reaches the compiler and returns `NEU-EXP-008`. The accepted
   model survives and a discovered alternative projects successfully.
-- [ ] Pass a standalone reader-only consumer probe enumerating typed operations,
+- [x] Pass a standalone reader-only consumer probe enumerating typed operations,
   inputs/results, resource/prerequisite/output connections, deferred conditions,
   and their public interpretive closure without compiler-private access.
-- [ ] Verify reports preserve safe source attribution and bind external plan
+- [x] Verify reports preserve safe source attribution and bind external plan
   context to mapping/target/input revisions without changing project identity.
-- [ ] Verify compiler-free readers locate selected members and public entry
+- [x] Verify compiler-free readers locate selected members and public entry
   points, explain field-level failures, and discover all necessary contract facts
   without reparsing source, fetching schemas, or depending on another project.
-- [ ] Expose expression types, static/deferred phase facts, dependencies, and
+- [x] Expose expression types, static/deferred phase facts, dependencies, and
   parameter/expansion origins through standalone readers and generic authoring;
   verify no-op projection/formatting, public-view closure/redaction, and explicit
   rejection of unsupported expression features by consumer probes.
-- [ ] Exercise the shared evaluator from a compiler-independent reader consumer;
+- [x] Exercise the shared evaluator from a compiler-independent reader consumer;
   negotiate required expression/arithmetic/evaluator features before evaluation,
   and keep explicit prerequisites separate from guarded value dependencies.
-- [ ] Verify reader-only binding checks retain and enforce unresolved numeric,
+- [x] Verify reader-only binding checks retain and enforce unresolved numeric,
   choice, length, and reference restrictions before sample operation dispatch;
   no actual backend operations or credential resolution are performed.
-- [ ] Verify authoring round trips preserve template/application/matrix source
+- [x] Verify authoring round trips preserve template/application/matrix source
   structure, while semantic IR round trips preserve expanded meaning without
   requiring template reconstruction from IR.
+
+Evidence for the seven consumer and round-trip checks above:
+
+- The [standalone probe](../../crates/neutral-probe/tests/expression.rs) selects
+  the public plan, enumerates operations, resolves result fields and guarded
+  outputs, and validates reference targets. The same bytes yield the same
+  project identity across mapping, target and input revisions. Reports explicitly
+  indicate when occurrence evidence is unavailable.
+- The [restriction fixtures](../../crates/neutral-probe/tests/README.md)
+  pair public field obligations with isolated failures for count, label, list
+  length and mode. The skipped branch returns its valid default. The
+  [producer checks](../../crates/neutral-test-suite/tests/expression_pipeline/consumer/generations.rs)
+  verify both artifacts against their locked inputs.
+- The [authoring and wire test](../../crates/neutral-test-suite/tests/expression_pipeline/source_qualification.rs)
+  compares the reopened model, parameter phases, default argument spans,
+  original matrix indices and expanded identity. The [public view tests](../../crates/neutral-test-suite/tests/expression_pipeline/projection.rs)
+  check redaction and retained obligations.
 
 ### `v0.8.4` — validation gate
 

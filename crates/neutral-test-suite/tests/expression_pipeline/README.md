@@ -12,7 +12,7 @@ No ambient bindings, execution, backend adapters or acquisition are involved.
 - `consumer.rs`: explicitly supplied input/output generations, complete result
   validation, guarded demand, unavailable/failed reports and vocabulary restriction
   obligations that survive encoding.
-- `consumer/generations.rs`: vocabulary-owned prerequisites, exact policy/result
+- `consumer/generations.rs`: byte parity with the [standalone reader fixtures](../../../neutral-probe/tests/README.md), exact policy/result
   associations, malformed skipped generations, null/absence/unavailable/failure,
   explicit unavailable attribution and adapter/target/input revision invariance.
 - `inspection.rs`: independently decoded probe/entry selection, root-invariant

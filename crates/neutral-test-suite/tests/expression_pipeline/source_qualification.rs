@@ -73,7 +73,7 @@ fn integration_formatted_templates_and_matrices_retain_expansion_lineage() {
     let source = r#"neu "1.0"
 module pipeline
 // original comment: café
-public template Emit(static string item)->string{item}
+public template Emit(static string item, deferred string suffix = "")->string{item}
 public string direct=instantiate Emit(item:"café")
 public expand choices=Emit(item:label) for(label in ["omit","keep","skip"])
     where label!="skip"
@@ -82,6 +82,7 @@ public expand choices=Emit(item:label) for(label in ["omit","keep","skip"])
     let cancel = CancellationToken::new();
     let captured = capture(source.as_bytes());
     let (_, original) = pipeline_from_capture(&captured);
+    let expanded = project_matrix(&captured, &cancel);
     let formatted = format_expression_source(&captured, "pipeline", &cancel).unwrap();
     let recaptured = capture(&formatted);
     assert_eq!(
@@ -99,6 +100,8 @@ public expand choices=Emit(item:label) for(label in ["omit","keep","skip"])
             .identity()
     };
     assert_eq!(identity(&original), identity(&projected));
+    assert_eq!(identity(&original), identity(&expanded));
+    check_matrix_view(&expanded, &original, &cancel);
     assert_ne!(formatted, source.as_bytes());
     assert_eq!(value(&projected, "direct"), &V::String("café".into()));
     assert_eq!(value(&projected, "choices__1"), &V::String("keep".into()));
@@ -122,10 +125,14 @@ public expand choices=Emit(item:label) for(label in ["omit","keep","skip"])
             .unwrap();
         assert_eq!(entry.original_axis_indices, axis_indices);
         assert!(occurrence(entry.definition).contains("template Emit("));
-        let [argument_location] = entry.arguments.as_slice() else {
+        let [argument_location, default_location] = entry.arguments.as_slice() else {
             panic!("expected one argument for {name}");
         };
         assert_eq!(occurrence(*argument_location), argument);
+        assert_eq!(
+            occurrence(*default_location),
+            r#"deferred string suffix = """#
+        );
     }
     let matrix = occurrence(
         lineage
@@ -398,4 +405,67 @@ fn conformance_draft_matrix_has_an_independent_projection_oracle() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// Reopen the editable source before crossing the independent semantic wire.
+fn project_matrix(
+    captured: &CapturedExpressionProject,
+    cancel: &CancellationToken,
+) -> ValidatedExpressionProject {
+    use neutral_ir::expression::templates::ParameterPhase;
+    let editor = neutral_compiler::authoring::open(captured, cancel).unwrap();
+
+    let overlay = editor.overlay();
+    let parameters = &overlay.templates()[0].parameters;
+    assert_eq!(parameters[0].phase, ParameterPhase::Static);
+    assert_eq!(parameters[1].phase, ParameterPhase::Deferred);
+    assert_eq!(overlay.expansion_attributions().len(), 2);
+    let projection = editor
+        .project(editor.revision(), editor.model(), cancel)
+        .unwrap();
+    let reopened = neutral_compiler::authoring::open(&projection.captured, cancel).unwrap();
+    assert_eq!(editor.model(), reopened.model());
+    let authored = std::str::from_utf8(projection.captured.sources()[0].bytes()).unwrap();
+    for clause in [
+        "template Emit",
+        "instantiate Emit",
+        "expand choices",
+        "where",
+        "exclude",
+    ] {
+        assert!(authored.contains(clause), "{clause}");
+    }
+    pipeline_from_capture(&projection.captured).1
+}
+
+/// Compare parameter contracts and original axis positions through the selected public view.
+fn check_matrix_view(
+    expanded: &ValidatedExpressionProject,
+    original: &ValidatedExpressionProject,
+    cancel: &CancellationToken,
+) {
+    let view = expanded
+        .derive_view(
+            &ExpressionViewRequest {
+                schema: profile::PROJECT_VIEW_SCHEMA,
+                semantic_profiles: &expanded.ir().semantic_profiles,
+                roots: &[symbol("direct"), symbol("choices__1"), symbol("Emit")],
+            },
+            cancel,
+        )
+        .unwrap();
+    let template = view
+        .templates()
+        .find(|item| item.identity == symbol("Emit"))
+        .unwrap();
+    assert_eq!(
+        template.parameters,
+        original.ir().public_templates[0].parameters
+    );
+    let expansion = view
+        .expansion_attributions()
+        .find(|origin| origin.owner == &symbol("choices__1"))
+        .unwrap();
+    assert_eq!(expansion.original_axis_indices, [1]);
+    assert_eq!(expansion.arguments().count(), 2);
 }

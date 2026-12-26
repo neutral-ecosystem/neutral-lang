@@ -6,6 +6,7 @@ public domain::Operation prepare = {}
 public domain::Operation producer = {}
 domain::Operation private_operation = {}
 input num private_number
+public input Ref<domain::Operation> resource
 public input bool enabled
 public input num? nullable_value
 public input domain::Result result_input
